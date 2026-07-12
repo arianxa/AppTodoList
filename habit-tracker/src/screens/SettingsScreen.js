@@ -1,201 +1,259 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  FlatList,
-  StyleSheet,
-  SafeAreaView,
-  KeyboardAvoidingView,
-  Platform,
+  View, Text, ScrollView, TouchableOpacity,
+  StyleSheet, Switch, TextInput, Modal, Alert,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../theme/colors';
+import { useSettings } from '../context/SettingsContext';
+import { colors as staticColors } from '../theme/colors';
 
-const EMOJIS = ['⭐', '🎯', '📝', '🎨', '🎵', '🌱', '☀️', '🍎', '💻', '🧹'];
-const COLOR_OPTIONS = [
-  colors.purple,
-  colors.teal,
-  colors.amber,
-  colors.pink,
-  colors.blue,
-  colors.coral,
-  colors.green,
-];
+const APP_VERSION = '0.1.0';
 
 export default function SettingsScreen() {
-  const [customHabits, setCustomHabits] = useState([]);
-  const [name, setName] = useState('');
-  const [emoji, setEmoji] = useState(EMOJIS[0]);
-  const [color, setColor] = useState(COLOR_OPTIONS[0]);
+  const navigation = useNavigation();
+  const { settings, colors, updateSetting, clearAllData } = useSettings();
+  const c = colors ?? staticColors;
 
-  useEffect(() => {
-    loadCustomHabits();
-  }, []);
+  const [nameModal, setNameModal] = useState(false);
+  const [nameInput, setNameInput] = useState(settings.userName);
 
-  const loadCustomHabits = async () => {
-    try {
-      const stored = await AsyncStorage.getItem('customHabits');
-      if (stored) setCustomHabits(JSON.parse(stored));
-    } catch (e) {
-      console.log('Error cargando hábitos personalizados', e);
+  const handleSaveName = async () => {
+    if (nameInput.trim().length > 0) {
+      await updateSetting('userName', nameInput.trim());
     }
+    setNameModal(false);
   };
 
-  const saveCustomHabits = async (list) => {
-    setCustomHabits(list);
-    try {
-      await AsyncStorage.setItem('customHabits', JSON.stringify(list));
-    } catch (e) {
-      console.log('Error guardando hábitos personalizados', e);
-    }
+  const handleClearData = () => {
+    Alert.alert(
+      'Borrar todos los datos',
+      'Esta acción eliminará todos tus hábitos, tareas, libros, finanzas y registros. No se puede deshacer.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Borrar todo',
+          style: 'destructive',
+          onPress: async () => {
+            await clearAllData();
+            Alert.alert('Datos eliminados', 'Todos los datos han sido borrados.');
+          },
+        },
+      ]
+    );
   };
 
-  const addHabit = () => {
-    if (!name.trim()) return;
-    const newHabit = {
-      id: `custom-${Date.now()}`,
-      name: name.trim(),
-      emoji,
-      color,
-      type: 'boolean',
-    };
-    saveCustomHabits([...customHabits, newHabit]);
-    setName('');
-    setEmoji(EMOJIS[0]);
-    setColor(COLOR_OPTIONS[0]);
-  };
+  const styles = makeStyles(c);
 
-  const deleteHabit = (id) => {
-    saveCustomHabits(customHabits.filter((h) => h.id !== id));
-  };
+  const Section = ({ title, children }) => (
+    <View style={styles.section}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      <View style={styles.sectionCard}>{children}</View>
+    </View>
+  );
+
+  const Row = ({ icon, label, value, onPress, right, last }) => (
+    <TouchableOpacity
+      style={[styles.row, last && styles.rowLast]}
+      onPress={onPress}
+      disabled={!onPress}
+      activeOpacity={onPress ? 0.7 : 1}
+    >
+      <View style={styles.rowLeft}>
+        <View style={styles.rowIcon}>
+          <Ionicons name={icon} size={18} color={c.primary} />
+        </View>
+        <Text style={styles.rowLabel}>{label}</Text>
+      </View>
+      <View style={styles.rowRight}>
+        {value ? <Text style={styles.rowValue}>{value}</Text> : null}
+        {right ?? null}
+        {onPress && !right ? <Ionicons name="chevron-forward" size={16} color={c.outline} /> : null}
+      </View>
+    </TouchableOpacity>
+  );
+
+  const Divider = () => <View style={styles.divider} />;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Text style={styles.title}>Ajustes</Text>
+    <SafeAreaView style={[styles.container, { backgroundColor: c.background }]} edges={['top', 'left', 'right']}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
 
-        <View style={styles.formCard}>
-          <Text style={styles.label}>Añadir hábito</Text>
+        {/* Header */}
+        <View style={styles.header}>
+          <Text style={styles.title}>Ajustes</Text>
+        </View>
 
-          <TextInput
-            style={styles.input}
-            placeholder="Nombre del hábito"
-            placeholderTextColor={colors.textMuted}
-            value={name}
-            onChangeText={setName}
-          />
-
-          <Text style={styles.subLabel}>Icono</Text>
-          <View style={styles.row}>
-            {EMOJIS.map((e) => (
-              <TouchableOpacity
-                key={e}
-                style={[styles.emojiBtn, emoji === e && styles.emojiBtnActive]}
-                onPress={() => setEmoji(e)}
-              >
-                <Text style={styles.emojiText}>{e}</Text>
-              </TouchableOpacity>
-            ))}
+        {/* Perfil */}
+        <View style={styles.profileCard}>
+          <View style={styles.avatar}>
+            <Ionicons name="leaf-outline" size={28} color={c.primary} />
           </View>
-
-          <Text style={styles.subLabel}>Color</Text>
-          <View style={styles.row}>
-            {COLOR_OPTIONS.map((c) => (
-              <TouchableOpacity
-                key={c}
-                style={[
-                  styles.colorDot,
-                  { backgroundColor: c },
-                  color === c && styles.colorDotActive,
-                ]}
-                onPress={() => setColor(c)}
-              />
-            ))}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.profileName}>{settings.userName}</Text>
+            <Text style={styles.profileSub}>Sentir · v{APP_VERSION}</Text>
           </View>
-
-          <TouchableOpacity style={styles.addBtn} onPress={addHabit}>
-            <Ionicons name="add" size={20} color="#fff" />
-            <Text style={styles.addBtnText}>Añadir hábito</Text>
+          <TouchableOpacity
+            style={styles.editBtn}
+            onPress={() => { setNameInput(settings.userName); setNameModal(true); }}
+          >
+            <Ionicons name="pencil-outline" size={16} color={c.primary} />
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.listTitle}>Tus hábitos personalizados</Text>
-        <FlatList
-          data={customHabits}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={{ paddingBottom: 40 }}
-          ListEmptyComponent={
-            <Text style={styles.emptyText}>Todavía no has añadido ninguno</Text>
-          }
-          renderItem={({ item }) => (
-            <View style={styles.habitRow}>
-              <View style={[styles.iconCircle, { backgroundColor: item.color }]}>
-                <Text style={styles.emojiText}>{item.emoji}</Text>
+        {/* Apariencia */}
+        <Section title="Apariencia">
+          <Row
+            icon="moon-outline"
+            label="Modo oscuro"
+            right={
+              <Switch
+                value={settings.theme === 'dark'}
+                onValueChange={v => updateSetting('theme', v ? 'dark' : 'light')}
+                trackColor={{ false: c.outlineVariant, true: c.primary }}
+                thumbColor="#fff"
+              />
+            }
+          />
+          <Divider />
+          <Row
+            icon="language-outline"
+            label="Idioma"
+            value={settings.language === 'es' ? '🇪🇸 Español' : '🇬🇧 English'}
+            onPress={() => updateSetting('language', settings.language === 'es' ? 'en' : 'es')}
+            last
+          />
+        </Section>
+
+        {/* Finanzas */}
+        <Section title="Finanzas">
+          <Row
+            icon="cash-outline"
+            label="Moneda"
+            value={settings.currency}
+            onPress={() => {
+              const next = { EUR: 'USD', USD: 'GBP', GBP: 'EUR' }[settings.currency];
+              updateSetting('currency', next);
+            }}
+            last
+          />
+        </Section>
+
+        {/* Notificaciones */}
+        <Section title="Notificaciones">
+          <Row
+            icon="notifications-outline"
+            label="Recordatorios de hábitos"
+            right={
+              <Switch
+                value={settings.notifications}
+                onValueChange={v => updateSetting('notifications', v)}
+                trackColor={{ false: c.outlineVariant, true: c.primary }}
+                thumbColor="#fff"
+              />
+            }
+            last
+          />
+        </Section>
+
+        {/* Estadísticas */}
+        <Section title="Estadísticas">
+          <Row
+            icon="bar-chart-outline"
+            label="Ver mis estadísticas"
+            onPress={() => navigation.navigate('Stats')}
+            last
+          />
+        </Section>
+
+        {/* Datos */}
+        <Section title="Datos">
+          <TouchableOpacity style={[styles.row, styles.rowLast, styles.rowDanger]} onPress={handleClearData}>
+            <View style={styles.rowLeft}>
+              <View style={[styles.rowIcon, { backgroundColor: c.errorContainer }]}>
+                <Ionicons name="trash-outline" size={18} color={c.error} />
               </View>
-              <Text style={styles.habitName}>{item.name}</Text>
-              <TouchableOpacity onPress={() => deleteHabit(item.id)}>
-                <Ionicons name="trash-outline" size={20} color={colors.textMuted} />
+              <Text style={[styles.rowLabel, { color: c.error }]}>Borrar todos los datos</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color={c.error} />
+          </TouchableOpacity>
+        </Section>
+
+        {/* Info */}
+        <Section title="Acerca de">
+          <Row icon="heart-outline" label="Hecha con 🌿 por Arantxa" last />
+        </Section>
+
+        {/* Footer */}
+        <Text style={styles.footer}>Sentir v{APP_VERSION}</Text>
+
+      </ScrollView>
+
+      {/* Modal nombre */}
+      <Modal visible={nameModal} transparent animationType="fade" onRequestClose={() => setNameModal(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: c.surfaceContainerLowest }]}>
+            <Text style={styles.modalTitle}>Tu nombre</Text>
+            <TextInput
+              style={[styles.modalInput, { backgroundColor: c.surfaceContainer, color: c.text }]}
+              value={nameInput}
+              onChangeText={setNameInput}
+              placeholder="¿Cómo te llamas?"
+              placeholderTextColor={c.textMuted}
+              maxLength={30}
+              autoFocus
+            />
+            <View style={styles.modalBtns}>
+              <TouchableOpacity style={styles.modalCancel} onPress={() => setNameModal(false)}>
+                <Text style={[styles.modalCancelText, { color: c.textMuted }]}>Cancelar</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.modalSave, { backgroundColor: c.primary }]} onPress={handleSaveName}>
+                <Text style={[styles.modalSaveText, { color: c.onPrimary }]}>Guardar</Text>
               </TouchableOpacity>
             </View>
-          )}
-        />
-      </KeyboardAvoidingView>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background, paddingHorizontal: 16, paddingTop: 10 },
-  title: { color: colors.text, fontSize: 28, fontWeight: 'bold', marginBottom: 16 },
-  formCard: { backgroundColor: colors.cardAlt, borderRadius: 16, padding: 16, marginBottom: 24 },
-  label: { color: colors.text, fontSize: 16, fontWeight: '600', marginBottom: 12 },
-  subLabel: { color: colors.textMuted, fontSize: 13, marginTop: 12, marginBottom: 8 },
-  input: {
-    backgroundColor: colors.card,
-    color: colors.text,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 15,
-  },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  emojiBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 10,
-    backgroundColor: colors.card,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emojiBtnActive: { borderWidth: 2, borderColor: colors.purple },
-  emojiText: { fontSize: 18 },
-  colorDot: { width: 32, height: 32, borderRadius: 16 },
-  colorDotActive: { borderWidth: 3, borderColor: '#fff' },
-  addBtn: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.purple,
-    borderRadius: 10,
-    paddingVertical: 12,
-    marginTop: 16,
-  },
-  addBtnText: { color: '#fff', fontWeight: '600', fontSize: 15 },
-  listTitle: { color: colors.text, fontSize: 16, fontWeight: '600', marginBottom: 10 },
-  emptyText: { color: colors.textMuted, fontSize: 13 },
-  habitRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: colors.cardAlt,
-    borderRadius: 12,
-    padding: 10,
-    marginBottom: 8,
-  },
-  iconCircle: { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center' },
-  habitName: { color: colors.text, flex: 1, fontSize: 15 },
+const makeStyles = (c) => StyleSheet.create({
+  container:      { flex: 1 },
+  header:         { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 16 },
+  title:          { fontSize: 26, fontWeight: 'bold', color: c.text },
+
+  profileCard:    { flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: 16, marginBottom: 20, backgroundColor: c.primaryFixed, borderRadius: 20, padding: 16 },
+  avatar:         { width: 52, height: 52, borderRadius: 26, backgroundColor: c.surfaceContainerLowest, alignItems: 'center', justifyContent: 'center' },
+  profileName:    { fontSize: 17, fontWeight: '600', color: c.primary },
+  profileSub:     { fontSize: 12, color: c.textMuted, marginTop: 2 },
+  editBtn:        { width: 34, height: 34, borderRadius: 17, backgroundColor: c.surfaceContainerLowest, alignItems: 'center', justifyContent: 'center' },
+
+  section:        { marginHorizontal: 16, marginBottom: 16 },
+  sectionTitle:   { fontSize: 12, fontWeight: '600', color: c.textMuted, marginBottom: 6, paddingLeft: 4, letterSpacing: 0.5 },
+  sectionCard:    { backgroundColor: c.surfaceContainer, borderRadius: 18, overflow: 'hidden' },
+
+  row:            { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 13, borderBottomWidth: 0.5, borderBottomColor: c.surfaceContainerHigh },
+  rowLast:        { borderBottomWidth: 0 },
+  rowDanger:      { borderBottomWidth: 0 },
+  rowLeft:        { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rowIcon:        { width: 32, height: 32, borderRadius: 10, backgroundColor: c.primaryFixed, alignItems: 'center', justifyContent: 'center' },
+  rowLabel:       { fontSize: 14, color: c.text },
+  rowRight:       { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rowValue:       { fontSize: 13, color: c.textMuted },
+
+  divider:        { height: 0.5, backgroundColor: c.surfaceContainerHigh, marginLeft: 58 },
+
+  footer:         { textAlign: 'center', fontSize: 12, color: c.textMuted, marginTop: 8 },
+
+  modalOverlay:   { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center', padding: 32 },
+  modalCard:      { width: '100%', borderRadius: 24, padding: 24 },
+  modalTitle:     { fontSize: 17, fontWeight: '600', color: c.text, marginBottom: 16, textAlign: 'center' },
+  modalInput:     { borderRadius: 12, padding: 14, fontSize: 15, marginBottom: 20 },
+  modalBtns:      { flexDirection: 'row', gap: 10 },
+  modalCancel:    { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center', backgroundColor: c.surfaceContainerHigh },
+  modalCancelText:{ fontSize: 14, fontWeight: '500' },
+  modalSave:      { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
+  modalSaveText:  { fontSize: 14, fontWeight: '600' },
 });

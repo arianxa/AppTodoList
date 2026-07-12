@@ -1,302 +1,41 @@
 import React, { useState, useMemo } from 'react';
-import {
-  View, Text, ScrollView, TouchableOpacity, TextInput,
-  Modal, StyleSheet,
-} from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useBooksContext } from '../context/BooksContext';
 import { colors } from '../theme/colors';
+import { FILTERS } from '../constants/books';
+import BookCover from '../components/books/BookCover';
+import BookModal from '../components/books/BookModal';
+import BookMenu from '../components/books/BookMenu';
 
-// ── Constantes ────────────────────────────────────────
-const STATUSES = [
-  { id: 'leyendo',     label: 'Leyendo',     emoji: '📖', color: '#7F77DD' },
-  { id: 'leido',       label: 'Leído',       emoji: '✅', color: '#5DCAA5' },
-  { id: 'quiero_leer', label: 'Quiero leer', emoji: '🔖', color: '#EF9F27' },
-];
-
-const COLORS = ['#5DCAA5','#7F77DD','#EF9F27','#ED93B1','#378ADD','#AFA9EC','#639922','#D85A30'];
-
-const FILTERS = ['Todos', 'Leyendo', 'Leídos', 'Quiero leer'];
-
-// ── Estrellas ─────────────────────────────────────────
-function StarRating({ value, onChange }) {
-  return (
-    <View style={{ flexDirection: 'row', gap: 6 }}>
-      {[1, 2, 3, 4, 5].map((star) => (
-        <TouchableOpacity key={star} onPress={() => onChange?.(star)}>
-          <Ionicons
-            name={star <= value ? 'star' : 'star-outline'}
-            size={28}
-            color={star <= value ? '#EF9F27' : colors.textMuted}
-          />
-        </TouchableOpacity>
-      ))}
-    </View>
-  );
-}
-
-// ── Modal añadir/editar ───────────────────────────────
-function BookModal({ visible, onClose, onSave, editingBook }) {
-  const [title, setTitle]         = useState('');
-  const [author, setAuthor]       = useState('');
-  const [totalPages, setTotal]    = useState('');
-  const [pagesRead, setRead]      = useState('');
-  const [status, setStatus]       = useState('leyendo');
-  const [rating, setRating]       = useState(0);
-  const [review, setReview]       = useState('');
-  const [color, setColor]         = useState('#7F77DD');
-
-  React.useEffect(() => {
-    if (visible) {
-      setTitle(editingBook?.title ?? '');
-      setAuthor(editingBook?.author ?? '');
-      setTotal(editingBook?.totalPages?.toString() ?? '');
-      setRead(editingBook?.pagesRead?.toString() ?? '0');
-      setStatus(editingBook?.status ?? 'leyendo');
-      setRating(editingBook?.rating ?? 0);
-      setReview(editingBook?.review ?? '');
-      setColor(editingBook?.color ?? '#7F77DD');
-    }
-  }, [visible]);
-
-  const isValid = title.trim().length > 0;
-
-  const handleSave = () => {
-    if (!isValid) return;
-    onSave({
-      ...(editingBook ?? {}),
-      title: title.trim(),
-      author: author.trim(),
-      totalPages: totalPages ? Number(totalPages) : null,
-      pagesRead: Number(pagesRead) || 0,
-      status,
-      rating,
-      review: review.trim(),
-      color,
-    });
-    onClose();
-  };
-
-  return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={m.overlay}>
-        <View style={m.sheet}>
-          <View style={m.topBar}>
-            <TouchableOpacity onPress={onClose}>
-              <Text style={m.cancel}>Cancelar</Text>
-            </TouchableOpacity>
-            <Text style={m.topTitle}>{editingBook ? 'Editar libro' : 'Nuevo libro'}</Text>
-            <TouchableOpacity onPress={handleSave} disabled={!isValid}>
-              <Text style={[m.save, !isValid && m.saveDisabled]}>Guardar</Text>
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView showsVerticalScrollIndicator={false}>
-            {/* Preview */}
-            <View style={[m.preview, { backgroundColor: color }]}>
-              <Text style={m.previewTitle} numberOfLines={2}>{title || 'Título del libro'}</Text>
-              <Text style={m.previewAuthor}>{author || 'Autor'}</Text>
-            </View>
-
-            {/* Color */}
-            <Text style={m.label}>Color de portada</Text>
-            <View style={m.colorRow}>
-              {COLORS.map((c) => (
-                <TouchableOpacity
-                  key={c}
-                  style={[m.colorDot, { backgroundColor: c }, color === c && m.colorDotSelected]}
-                  onPress={() => setColor(c)}
-                />
-              ))}
-            </View>
-
-            {/* Título */}
-            <Text style={m.label}>Título *</Text>
-            <TextInput
-              style={m.input}
-              value={title}
-              onChangeText={setTitle}
-              placeholder="Ej: El nombre del viento"
-              placeholderTextColor={colors.textMuted}
-              maxLength={80}
-            />
-
-            {/* Autor */}
-            <Text style={m.label}>Autor</Text>
-            <TextInput
-              style={m.input}
-              value={author}
-              onChangeText={setAuthor}
-              placeholder="Ej: Patrick Rothfuss"
-              placeholderTextColor={colors.textMuted}
-              maxLength={60}
-            />
-
-            {/* Estado */}
-            <Text style={m.label}>Estado</Text>
-            <View style={m.statusRow}>
-              {STATUSES.map((st) => (
-                <TouchableOpacity
-                  key={st.id}
-                  style={[m.statusBtn, status === st.id && { backgroundColor: st.color }]}
-                  onPress={() => setStatus(st.id)}
-                >
-                  <Text style={m.statusEmoji}>{st.emoji}</Text>
-                  <Text style={[m.statusText, status === st.id && { color: '#fff' }]}>{st.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Páginas */}
-            <Text style={m.label}>Páginas</Text>
-            <View style={m.pagesRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={m.pagesLabel}>Leídas</Text>
-                <TextInput
-                  style={m.input}
-                  value={pagesRead}
-                  onChangeText={setRead}
-                  keyboardType="numeric"
-                  placeholder="0"
-                  placeholderTextColor={colors.textMuted}
-                />
-              </View>
-              <Text style={m.pagesSep}>/</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={m.pagesLabel}>Total</Text>
-                <TextInput
-                  style={m.input}
-                  value={totalPages}
-                  onChangeText={setTotal}
-                  keyboardType="numeric"
-                  placeholder="350"
-                  placeholderTextColor={colors.textMuted}
-                />
-              </View>
-            </View>
-
-            {/* Puntuación */}
-            <Text style={m.label}>Puntuación</Text>
-            <StarRating value={rating} onChange={setRating} />
-
-            {/* Reseña */}
-            <Text style={m.label}>Reseña</Text>
-            <TextInput
-              style={[m.input, { height: 100, textAlignVertical: 'top' }]}
-              value={review}
-              onChangeText={setReview}
-              placeholder="¿Qué te ha parecido?"
-              placeholderTextColor={colors.textMuted}
-              multiline
-              maxLength={500}
-            />
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
-// ── Tarjeta de libro ──────────────────────────────────
-function BookCard({ book, onEdit, onDelete }) {
-  const [menuVisible, setMenuVisible] = useState(false);
-  const status = STATUSES.find(s => s.id === book.status) ?? STATUSES[0];
-  const pct = book.totalPages
-    ? Math.min(100, Math.round((book.pagesRead / book.totalPages) * 100))
-    : null;
-
-  return (
-    <>
-      <TouchableOpacity
-        style={s.bookCard}
-        onLongPress={() => setMenuVisible(true)}
-        onPress={onEdit}
-        delayLongPress={400}
-        activeOpacity={0.8}
-      >
-        {/* Portada */}
-        <View style={[s.cover, { backgroundColor: book.color ?? '#7F77DD' }]}>
-          <Text style={s.coverInitial}>{book.title?.[0] ?? '?'}</Text>
-        </View>
-
-        {/* Info */}
-        <View style={{ flex: 1 }}>
-          <Text style={s.bookTitle} numberOfLines={2}>{book.title}</Text>
-          {book.author ? <Text style={s.bookAuthor}>{book.author}</Text> : null}
-
-          {/* Estado */}
-          <View style={[s.statusBadge, { backgroundColor: status.color + '22' }]}>
-            <Text style={[s.statusBadgeText, { color: status.color }]}>{status.emoji} {status.label}</Text>
-          </View>
-
-          {/* Progreso páginas */}
-          {pct !== null && (
-            <View style={s.progressRow}>
-              <View style={s.progressBg}>
-                <View style={[s.progressFill, { width: `${pct}%`, backgroundColor: status.color }]} />
-              </View>
-              <Text style={s.progressPct}>{pct}%</Text>
-            </View>
-          )}
-
-          {/* Estrellas */}
-          {book.rating > 0 && (
-            <View style={{ flexDirection: 'row', gap: 2, marginTop: 4 }}>
-              {[1,2,3,4,5].map(star => (
-                <Ionicons
-                  key={star}
-                  name={star <= book.rating ? 'star' : 'star-outline'}
-                  size={12}
-                  color={star <= book.rating ? '#EF9F27' : colors.textMuted}
-                />
-              ))}
-            </View>
-          )}
-        </View>
-      </TouchableOpacity>
-
-      {/* Menú contextual */}
-      <Modal visible={menuVisible} transparent animationType="fade" onRequestClose={() => setMenuVisible(false)}>
-        <TouchableOpacity style={s.menuOverlay} activeOpacity={1} onPress={() => setMenuVisible(false)}>
-          <View style={s.menu}>
-            <View style={s.menuHeader}>
-              <Text style={s.menuTitle} numberOfLines={1}>{book.title}</Text>
-            </View>
-            <TouchableOpacity style={s.menuItem} onPress={() => { setMenuVisible(false); onEdit(); }}>
-              <Ionicons name="pencil-outline" size={20} color={colors.text} />
-              <Text style={s.menuItemText}>Editar</Text>
-            </TouchableOpacity>
-            <View style={s.menuDivider} />
-            <TouchableOpacity style={s.menuItem} onPress={() => { setMenuVisible(false); onDelete(); }}>
-              <Ionicons name="trash-outline" size={20} color="#E8677A" />
-              <Text style={[s.menuItemText, { color: '#E8677A' }]}>Eliminar</Text>
-            </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      </Modal>
-    </>
-  );
-}
-
-// ── Pantalla principal ────────────────────────────────
 export default function BooksScreen() {
+
   const navigation = useNavigation();
   const { books, addBook, editBook, deleteBook } = useBooksContext();
   const [filter, setFilter]             = useState('Todos');
   const [modalVisible, setModalVisible] = useState(false);
   const [editingBook, setEditingBook]   = useState(null);
+  const [menuBook, setMenuBook]         = useState(null);
+
+  // ── Orden correcto: primero calculamos lo base, luego lo derivado ──
+  const reading    = books.filter(b => b.status === 'leyendo');
+  const readCount  = books.filter(b => b.status === 'leido').length;
+  const porLeerCount = books.filter(b => b.status === 'quiero_leer').length;
+  const totalCount   = books.length;
+  const leyendoCount = reading.length;
+  const leidoCount    = readCount;
 
   const filtered = useMemo(() => {
-    if (filter === 'Leyendo')      return books.filter(b => b.status === 'leyendo');
-    if (filter === 'Leídos')       return books.filter(b => b.status === 'leido');
-    if (filter === 'Quiero leer')  return books.filter(b => b.status === 'quiero_leer');
-    return books;
+    switch (filter) {
+      case 'Leyendo':   return books.filter(b => b.status === 'leyendo');
+      case 'Por leer':  return books.filter(b => b.status === 'quiero_leer');
+      case 'Leídos':    return books.filter(b => b.status === 'leido');
+      case 'Favoritos': return books.filter(b => b.favorite === true);
+      default:          return books;
+    }
   }, [books, filter]);
-
-  const reading = books.filter(b => b.status === 'leyendo');
-  const readCount = books.filter(b => b.status === 'leido').length;
 
   const handleSave = (book) => {
     if (editingBook) editBook(book);
@@ -304,177 +43,266 @@ export default function BooksScreen() {
     setEditingBook(null);
   };
 
+  const currentlyReading = reading[0];
+  const currentPct = currentlyReading?.totalPages
+    ? Math.min(100, Math.round((currentlyReading.pagesRead / currentlyReading.totalPages) * 100))
+    : null;
+
   return (
     <SafeAreaView style={s.container} edges={['top', 'left', 'right']}>
-      {/* Header */}
-      <View style={s.header}>
-        <View>
-          <Text style={s.title}>Lectura</Text>
-          <Text style={s.subtitle}>{readCount} libro{readCount !== 1 ? 's' : ''} leído{readCount !== 1 ? 's' : ''}</Text>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('Settings')}
-            style={{ padding: 8 }}
-          >
-            <Ionicons name="settings-outline" size={22} color={colors.text} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={s.addBtn}
-            onPress={() => { setEditingBook(null); setModalVisible(true); }}
-          >
-            <Ionicons name="add" size={24} color="#fff" />
-          </TouchableOpacity>
-        </View>
-      </View>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
 
-      {/* Leyendo ahora */}
-      {reading.length > 0 && (
-        <View style={s.readingNowSection}>
-          <Text style={s.readingNowTitle}>📖 Leyendo ahora</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-            {reading.map((book) => {
+        {/* Header */}
+        <View style={s.header}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={s.backBtn}>
+            <Ionicons name="chevron-back" size={22} color={colors.text} />
+          </TouchableOpacity>
+          <Text style={s.headerTitle}>Mi biblioteca</Text>
+       <TouchableOpacity onPress={() => navigation.navigate('Settings')} style={s.settingsBtn}>
+          <Ionicons name="settings-outline" size={20} color={colors.textMuted} />
+        </TouchableOpacity>
+        </View>
+
+        {/* Resumen de stats */}
+        <View style={s.statsRow}>
+          <View style={s.statItem}>
+            <Text style={s.statNumber}>{totalCount}</Text>
+            <Text style={s.statLabel}>Total</Text>
+          </View>
+          <View style={s.statDivider} />
+          <View style={s.statItem}>
+            <Text style={[s.statNumber, { color: colors.primary }]}>{leyendoCount}</Text>
+            <Text style={s.statLabel}>Leyendo</Text>
+          </View>
+          <View style={s.statDivider} />
+          <View style={s.statItem}>
+            <Text style={[s.statNumber, { color: '#5DCAA5' }]}>{leidoCount}</Text>
+            <Text style={s.statLabel}>Leídos</Text>
+          </View>
+          <View style={s.statDivider} />
+          <View style={s.statItem}>
+            <Text style={[s.statNumber, { color: '#EF9F27' }]}>{porLeerCount}</Text>
+            <Text style={s.statLabel}>Por leer</Text>
+          </View>
+        </View>
+
+        {/* Libro actual */}
+        {currentlyReading ? (
+          <TouchableOpacity
+            style={s.featuredCard}
+            onPress={() => { setEditingBook(currentlyReading); setModalVisible(true); }}
+            activeOpacity={0.9}
+          >
+            <View style={s.featuredLeft}>
+              <Text style={s.featuredLabel}>LEYENDO AHORA</Text>
+              <Text style={s.featuredTitle} numberOfLines={2}>{currentlyReading.title}</Text>
+              {currentlyReading.author ? <Text style={s.featuredAuthor}>{currentlyReading.author}</Text> : null}
+              {currentPct !== null && (
+                <View style={{ marginTop: 10 }}>
+                  <View style={s.featuredProgressBg}>
+                    <View style={[s.featuredProgressFill, { width: `${currentPct}%` }]} />
+                  </View>
+                  <Text style={s.featuredPct}>Progreso de lectura · {currentPct}%</Text>
+                </View>
+              )}
+              <TouchableOpacity style={s.continueBtn} onPress={() => { setEditingBook(currentlyReading); setModalVisible(true); }}>
+                <Text style={s.continueBtnText}>✏️ Actualizar progreso</Text>
+              </TouchableOpacity>
+            </View>
+            <BookCover book={currentlyReading} width={90} height={130} borderRadius={10} />
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity style={s.emptyFeatured} onPress={() => { setEditingBook(null); setModalVisible(true); }}>
+            <Text style={s.emptyFeaturedEmoji}>📚</Text>
+            <Text style={s.emptyFeaturedText}>¿Qué estás leyendo?</Text>
+            <Text style={s.emptyFeaturedSub}>Añade tu libro actual</Text>
+          </TouchableOpacity>
+        )}
+
+        {/* Filtros */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.filtersRow} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
+          {FILTERS.map(f => (
+            <TouchableOpacity key={f} style={[s.filterChip, filter === f && s.filterChipActive]} onPress={() => setFilter(f)}>
+              <Text style={[s.filterText, filter === f && s.filterChipActiveText]}>{f}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        {/* Colección grid */}
+        <View style={s.collectionHeader}>
+          <Text style={s.collectionTitle}>Tu colección</Text>
+          <Text style={s.collectionCount}>{filtered.length} libros</Text>
+        </View>
+
+        {filtered.length === 0 ? (
+          <View style={s.empty}>
+            <Text style={s.emptyEmoji}>
+              {filter === 'Favoritos' ? '❤️' : filter === 'Por leer' ? '🔖' : '📖'}
+            </Text>
+            <Text style={s.emptyText}>
+              {filter === 'Favoritos' ? 'Aún no tienes favoritos.' : filter === 'Por leer' ? 'Tu lista de deseos está vacía.' : 'No hay libros aquí todavía.'}
+            </Text>
+          </View>
+        ) : (
+          <View style={s.grid}>
+            {filtered.map(book => {
               const pct = book.totalPages
                 ? Math.min(100, Math.round((book.pagesRead / book.totalPages) * 100))
                 : null;
               return (
                 <TouchableOpacity
                   key={book.id}
-                  style={s.readingCard}
+                  style={s.gridItem}
                   onPress={() => { setEditingBook(book); setModalVisible(true); }}
+                  onLongPress={() => setMenuBook(book)}
+                  delayLongPress={400}
+                  activeOpacity={0.85}
                 >
-                  <View style={[s.readingCover, { backgroundColor: book.color }]}>
-                    <Text style={s.readingCoverText}>{book.title?.[0]}</Text>
-                  </View>
-                  <Text style={s.readingCardTitle} numberOfLines={2}>{book.title}</Text>
-                  {pct !== null && (
-                    <>
-                      <View style={s.readingProgressBg}>
-                        <View style={[s.readingProgressFill, { width: `${pct}%` }]} />
+                  <View style={{ position: 'relative' }}>
+                    <BookCover book={book} width="100%" height={130} borderRadius={12} />
+                    {book.favorite && (
+                      <View style={s.favBadge}>
+                        <Ionicons name="heart" size={12} color="#fff" />
                       </View>
-                      <Text style={s.readingPct}>{pct}%</Text>
-                    </>
+                    )}
+                  </View>
+                  <Text style={s.gridTitle} numberOfLines={2}>{book.title}</Text>
+                  <Text style={s.gridAuthor} numberOfLines={1}>{book.author}</Text>
+                  {pct !== null && (
+                    <View style={s.gridProgressBg}>
+                      <View style={[s.gridProgressFill, { width: `${pct}%` }]} />
+                    </View>
+                  )}
+                  {book.rating > 0 && (
+                    <View style={{ flexDirection: 'row', gap: 1, marginTop: 3 }}>
+                      {[1, 2, 3, 4, 5].map(star => (
+                        <Ionicons key={star} name={star <= book.rating ? 'star' : 'star-outline'} size={10} color={star <= book.rating ? '#EF9F27' : colors.outlineVariant} />
+                      ))}
+                    </View>
                   )}
                 </TouchableOpacity>
               );
             })}
-          </ScrollView>
-        </View>
-      )}
-
-      {/* Filtros */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.filtersRow} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
-        {FILTERS.map((f) => (
-          <TouchableOpacity
-            key={f}
-            style={[s.filterChip, filter === f && s.filterChipActive]}
-            onPress={() => setFilter(f)}
-          >
-            <Text style={[s.filterText, filter === f && s.filterTextActive]}>{f}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-
-      {/* Lista */}
-      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-        {filtered.length === 0 ? (
-          <View style={s.empty}>
-            <Text style={s.emptyEmoji}>📚</Text>
-            <Text style={s.emptyText}>No hay libros aquí todavía.</Text>
           </View>
-        ) : (
-          filtered.map((book) => (
-            <BookCard
-              key={book.id}
-              book={book}
-              onEdit={() => { setEditingBook(book); setModalVisible(true); }}
-              onDelete={() => deleteBook(book.id)}
-            />
-          ))
         )}
+
+        {/* Racha */}
+        {readCount > 0 && (
+          <View style={s.streakCard}>
+            <View>
+              <Text style={s.streakTitle}>Racha de lectura</Text>
+              <Text style={s.streakSub}>Llevas {readCount} libro{readCount !== 1 ? 's' : ''} completado{readCount !== 1 ? 's' : ''}.</Text>
+              <Text style={s.streakSub}>¡Sigue así! 🌿</Text>
+            </View>
+            <View style={s.streakCircle}>
+              <Text style={s.streakNum}>{readCount}</Text>
+              <Text style={s.streakUnit}>libros</Text>
+            </View>
+          </View>
+        )}
+
       </ScrollView>
+
+      {/* FAB - siempre visible, sin importar el scroll */}
+      <TouchableOpacity
+        style={s.fab}
+        onPress={() => { setEditingBook(null); setModalVisible(true); }}
+        activeOpacity={0.85}
+      >
+        <Ionicons name="add" size={28} color={colors.onPrimary} />
+      </TouchableOpacity>
 
       <BookModal
         visible={modalVisible}
         onClose={() => { setModalVisible(false); setEditingBook(null); }}
         onSave={handleSave}
+        onDelete={deleteBook}
         editingBook={editingBook}
+      />
+      <BookMenu
+        book={menuBook}
+        visible={!!menuBook}
+        onClose={() => setMenuBook(null)}
+        onEdit={() => { setEditingBook(menuBook); setModalVisible(true); }}
+        onDelete={() => deleteBook(menuBook.id)}
       />
     </SafeAreaView>
   );
 }
 
-// ── Estilos ───────────────────────────────────────────
 const s = StyleSheet.create({
-  container:          { flex: 1, backgroundColor: colors.background },
-  header:             { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12 },
-  title:              { color: colors.text, fontSize: 28, fontWeight: 'bold' },
-  subtitle:           { color: colors.textMuted, fontSize: 13 },
-  addBtn:             { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.purple, justifyContent: 'center', alignItems: 'center' },
+  container:            { flex: 1, backgroundColor: colors.background },
+  header:               { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 },
+  backBtn:              { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceContainer, alignItems: 'center', justifyContent: 'center' },
+  headerTitle:          { color: colors.text, fontSize: 18, fontWeight: '600' },
+  addBtn:               { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
 
-  readingNowSection:  { paddingLeft: 16, marginBottom: 12 },
-  readingNowTitle:    { color: colors.text, fontSize: 15, fontWeight: '600', marginBottom: 10 },
-  readingCard:        { width: 110, backgroundColor: colors.card, borderRadius: 14, padding: 10, alignItems: 'center' },
-  readingCover:       { width: 70, height: 100, borderRadius: 8, justifyContent: 'center', alignItems: 'center', marginBottom: 8 },
-  readingCoverText:   { fontSize: 32, color: '#fff', fontWeight: 'bold' },
-  readingCardTitle:   { color: colors.text, fontSize: 11, textAlign: 'center', marginBottom: 6 },
-  readingProgressBg:  { width: '100%', height: 4, backgroundColor: colors.background, borderRadius: 2, overflow: 'hidden' },
-  readingProgressFill:{ height: '100%', backgroundColor: colors.purple, borderRadius: 2 },
-  readingPct:         { color: colors.textMuted, fontSize: 10, marginTop: 3 },
+  statsRow:             { flexDirection: 'row', marginHorizontal: 20, marginBottom: 20, backgroundColor: colors.surfaceContainer, borderRadius: 16, paddingVertical: 14 },
+  statItem:             { flex: 1, alignItems: 'center' },
+  statNumber:           { fontSize: 18, fontWeight: '700', color: colors.text },
+  statLabel:            { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+  statDivider:          { width: 1, backgroundColor: colors.outlineVariant },
 
-  filtersRow:         { marginBottom: 8 },
-  filterChip:         { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.card },
-  filterChipActive:   { backgroundColor: colors.purple },
-  filterText:         { color: colors.textMuted, fontSize: 13 },
-  filterTextActive:   { color: '#fff', fontWeight: '600' },
+  featuredCard:         { marginHorizontal: 20, marginBottom: 20, backgroundColor: colors.surfaceContainer, borderRadius: 20, padding: 20, flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
+  featuredLeft:         { flex: 1 },
+  featuredLabel:        { fontSize: 10, color: colors.textMuted, marginBottom: 6, letterSpacing: 1 },
+  featuredTitle:        { fontSize: 18, fontWeight: '700', color: colors.text, lineHeight: 24, marginBottom: 4 },
+  featuredAuthor:       { fontSize: 13, color: colors.textMuted, marginBottom: 8 },
+  featuredProgressBg:   { height: 5, backgroundColor: colors.surfaceContainerHigh, borderRadius: 3, overflow: 'hidden', marginBottom: 4 },
+  featuredProgressFill: { height: '100%', backgroundColor: colors.primary, borderRadius: 3 },
+  featuredPct:          { fontSize: 11, color: colors.textMuted },
+  continueBtn:          { marginTop: 10, backgroundColor: colors.primaryFixed, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7, alignSelf: 'flex-start' },
+  continueBtnText:      { fontSize: 12, color: colors.primary, fontWeight: '600' },
 
-  bookCard:           { flexDirection: 'row', gap: 12, backgroundColor: colors.card, borderRadius: 14, padding: 12, marginBottom: 10 },
-  cover:              { width: 56, height: 80, borderRadius: 8, justifyContent: 'center', alignItems: 'center', flexShrink: 0 },
-  coverInitial:       { fontSize: 24, color: '#fff', fontWeight: 'bold' },
-  bookTitle:          { color: colors.text, fontSize: 15, fontWeight: '600', marginBottom: 2 },
-  bookAuthor:         { color: colors.textMuted, fontSize: 12, marginBottom: 6 },
-  statusBadge:        { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, marginBottom: 6 },
-  statusBadgeText:    { fontSize: 11, fontWeight: '600' },
-  progressRow:        { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  progressBg:         { flex: 1, height: 4, backgroundColor: colors.background, borderRadius: 2, overflow: 'hidden' },
-  progressFill:       { height: '100%', borderRadius: 2 },
-  progressPct:        { color: colors.textMuted, fontSize: 11, width: 30 },
+  emptyFeatured:        { marginHorizontal: 20, marginBottom: 20, backgroundColor: colors.surfaceContainer, borderRadius: 20, padding: 28, alignItems: 'center' },
+  emptyFeaturedEmoji:   { fontSize: 36, marginBottom: 8 },
+  emptyFeaturedText:    { fontSize: 16, fontWeight: '600', color: colors.text, marginBottom: 4 },
+  emptyFeaturedSub:     { fontSize: 13, color: colors.textMuted },
 
-  menuOverlay:        { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center' },
-  menu:               { backgroundColor: colors.card, borderRadius: 20, width: 280, overflow: 'hidden' },
-  menuHeader:         { padding: 16, borderBottomWidth: 1, borderBottomColor: colors.background },
-  menuTitle:          { color: colors.text, fontSize: 16, fontWeight: '600' },
-  menuItem:           { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
-  menuItemText:       { color: colors.text, fontSize: 16 },
-  menuDivider:        { height: 1, backgroundColor: colors.background, marginHorizontal: 16 },
+  filtersRow:           { marginBottom: 16 },
+  filterChip:           { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.surfaceContainer },
+  filterChipActive:     { backgroundColor: colors.primary },
+  filterText:           { color: colors.textMuted, fontSize: 13 },
+  filterChipActiveText: { color: colors.onPrimary, fontWeight: '600' },
 
-  empty:              { alignItems: 'center', marginTop: 60 },
-  emptyEmoji:         { fontSize: 40, marginBottom: 12 },
-  emptyText:          { color: colors.textMuted, fontSize: 15, textAlign: 'center' },
-});
+  collectionHeader:     { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 12 },
+  collectionTitle:      { fontSize: 17, fontWeight: '600', color: colors.text },
+  collectionCount:      { fontSize: 12, color: colors.textMuted },
 
-// ── Estilos modal ─────────────────────────────────────
-const m = StyleSheet.create({
-  overlay:        { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  sheet:          { backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, paddingBottom: 40, maxHeight: '90%' },
-  topBar:         { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
-  cancel:         { color: colors.textMuted, fontSize: 16 },
-  topTitle:       { color: colors.text, fontSize: 17, fontWeight: '600' },
-  save:           { color: colors.purple, fontSize: 16, fontWeight: '600' },
-  saveDisabled:   { opacity: 0.3 },
-  preview:        { height: 120, borderRadius: 16, justifyContent: 'flex-end', padding: 16, marginBottom: 8 },
-  previewTitle:   { color: '#fff', fontSize: 18, fontWeight: 'bold' },
-  previewAuthor:  { color: 'rgba(255,255,255,0.7)', fontSize: 13, marginTop: 2 },
-  label:          { color: colors.textMuted, fontSize: 13, marginBottom: 8, marginTop: 14 },
-  input:          { backgroundColor: colors.card, color: colors.text, borderRadius: 12, padding: 14, fontSize: 15 },
-  colorRow:       { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  colorDot:       { width: 36, height: 36, borderRadius: 18 },
-  colorDotSelected: { borderWidth: 3, borderColor: '#fff' },
-  statusRow:      { flexDirection: 'row', gap: 8 },
-  statusBtn:      { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 12, backgroundColor: colors.card, gap: 4 },
-  statusEmoji:    { fontSize: 18 },
-  statusText:     { color: colors.textMuted, fontSize: 11 },
-  pagesRow:       { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
-  pagesLabel:     { color: colors.textMuted, fontSize: 12, marginBottom: 6 },
-  pagesSep:       { color: colors.textMuted, fontSize: 20, paddingBottom: 14 },
+  grid:                 { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 20, gap: 12 },
+  gridItem:             { width: '47%' },
+  gridTitle:            { fontSize: 12, fontWeight: '600', color: colors.text, marginTop: 6, lineHeight: 16 },
+  gridAuthor:           { fontSize: 11, color: colors.textMuted, marginTop: 2 },
+  gridProgressBg:       { height: 3, backgroundColor: colors.surfaceContainerHigh, borderRadius: 2, overflow: 'hidden', marginTop: 4 },
+  gridProgressFill:     { height: '100%', backgroundColor: colors.primary, borderRadius: 2 },
+
+  favBadge:             { position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: '#E8677A', alignItems: 'center', justifyContent: 'center' },
+
+  streakCard:           { marginHorizontal: 20, marginTop: 20, backgroundColor: colors.primaryFixed, borderRadius: 20, padding: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  streakTitle:          { fontSize: 15, fontWeight: '600', color: colors.primary, marginBottom: 4 },
+  streakSub:            { fontSize: 12, color: colors.textMuted, lineHeight: 18 },
+  streakCircle:         { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  streakNum:            { fontSize: 20, fontWeight: '700', color: colors.onPrimary },
+  streakUnit:           { fontSize: 9, color: colors.onPrimary, opacity: 0.8 },
+
+  fab: {
+    position: 'absolute',
+    bottom: 24,
+    right: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+  },
+
+  empty:                { alignItems: 'center', marginTop: 40, paddingHorizontal: 20 },
+  emptyEmoji:           { fontSize: 40, marginBottom: 12 },
+  emptyText:            { color: colors.textMuted, fontSize: 14, textAlign: 'center' },
 });
