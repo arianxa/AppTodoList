@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, Modal, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../theme/colors';
+import { colors } from '../../theme/colors';
 
 export default function HabitCard({ habit, value, onToggle, onIncrement, onDecrement, onEdit, onDelete }) {
   const [menuVisible, setMenuVisible] = useState(false);

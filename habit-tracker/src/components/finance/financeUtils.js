@@ -33,4 +33,30 @@ export const getLast6Months = () =>
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
 
-export const GOAL_EMOJIS = ['🎯','🌍','💻','🏠','🚗','✈️','💍','📚','🎸','🌿','👶','🐾'];
+export const GOAL_EMOJIS = ['🎯','🌍','💻','🏠','🚗','✈️','💍','📚','🎸','🌿','👶','🐾'];// Parseo consistente de cantidades: coma como decimal, sin puntos de miles
+export const parseAmount = (input) => {
+  if (!input) return 0;
+  const cleaned = String(input).replace(/\./g, '').replace(',', '.');
+  const parsed = parseFloat(cleaned);
+  return isNaN(parsed) ? 0 : parsed;
+};
+
+// Todas las categorías: fijas + personalizadas del usuario
+ export const getAllCategories = (customCategories = [], hiddenCategories = []) => {
+   const fixed = TX_CATEGORIES.slice(0, -1).filter(c => !hiddenCategories.includes(c.id));
+   const otro = TX_CATEGORIES[TX_CATEGORIES.length - 1];
+  return [...fixed, ...customCategories, otro]; // "otro" nunca se puede ocultar
+ };
+
+// Meses entre fromMonth (exclusive) y toMonth (inclusive)
+export const monthsBetween = (fromMonth, toMonth) => {
+  const result = [];
+  const d = new Date(`${fromMonth}-01`);
+  d.setMonth(d.getMonth() + 1);
+  const end = new Date(`${toMonth}-01`);
+  while (d <= end) {
+    result.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+    d.setMonth(d.getMonth() + 1);
+  }
+  return result;
+};

@@ -7,8 +7,9 @@ import { colors } from '../theme/colors';
 import { useHabitsContext as useHabits } from '../context/HabitsContext';
 import { useBooksContext } from '../context/BooksContext';
 import { useFinanceContext } from '../context/FinanceContext';
-
-const USER_NAME = 'Rowan';
+import { useSettings } from '../context/SettingsContext';
+import { getText } from '../utils/i18n';
+import { todayKey, calcDayPercent, calcStreak, getWeekDays } from '../components/habits/habitsUtils';
 
 const PHRASES = [
   'Respira profundo y sigue adelante.',
@@ -25,33 +26,6 @@ function getGreeting() {
   return 'Buenas noches';
 }
 
-function calcDayPercent(habits, logs, dateKey) {
-  if (!habits.length) return 0;
-  const dayLog = logs?.[dateKey] ?? {};
-  let done = 0;
-  habits.forEach(h => {
-    const v = dayLog[h.id];
-    if (h.type === 'boolean' && v === true) done++;
-    else if (h.type === 'counter' && (v || 0) >= (h.goal || 1)) done++;
-    else if (h.type === 'mood' && v) done++;
-  });
-  return Math.round((done / habits.length) * 100);
-}
-
-function calcStreak(habits, logs) {
-  if (!habits.length || !logs) return 0;
-  let streak = 0;
-  const cursor = new Date();
-  const todayKey = cursor.toISOString().split('T')[0];
-  if (calcDayPercent(habits, logs, todayKey) < 100) cursor.setDate(cursor.getDate() - 1);
-  while (true) {
-    const key = cursor.toISOString().split('T')[0];
-    if (calcDayPercent(habits, logs, key) === 100) { streak++; cursor.setDate(cursor.getDate() - 1); }
-    else break;
-  }
-  return streak;
-}
-
 const currentMonth = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -63,7 +37,7 @@ const fmtMoney = (n) => {
 };
 
 // ── Card de agua ──────────────────────────────────────
-function WaterCard({ habits, logs, selectedDate, logHabit }) {
+function WaterCard({ habits, logs, selectedDate, logHabitForDate }) {
   const waterHabit = habits.find(h =>
     h.name?.toLowerCase().includes('agua') && h.type === 'counter'
   );
@@ -83,19 +57,18 @@ function WaterCard({ habits, logs, selectedDate, logHabit }) {
         <View style={s.waterControls}>
           <TouchableOpacity
             style={s.waterBtnMinus}
-            onPress={() => { if (current > 0) logHabit(waterHabit.id, current - 1, selectedDate); }}
+            onPress={() => { if (current > 0) logHabitForDate(waterHabit.id, current - 1, selectedDate); }}
           >
             <Text style={s.waterBtnMinusText}>−</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={s.waterBtnPlus}
-            onPress={() => { if (current < goal) logHabit(waterHabit.id, current + 1, selectedDate); }}
+            onPress={() => { if (current < goal) logHabitForDate(waterHabit.id, current + 1, selectedDate); }}
           >
             <Text style={s.waterBtnPlusText}>+</Text>
           </TouchableOpacity>
         </View>
       </View>
-      {/* Líneas verticales */}
       <View style={s.linesRow}>
         {Array.from({ length: goal }).map((_, i) => (
           <View key={i} style={[s.line, i < current ? s.lineFilled : s.lineEmpty]} />
@@ -185,12 +158,14 @@ function HabitItem({ item, value, onLog, onEdit, onDelete }) {
 // ── HomeScreen ────────────────────────────────────────
 export default function HomeScreen() {
   const navigation = useNavigation();
-  const { habits, loading, logHabit, deleteHabit, logs } = useHabits();
+  const { habits, loading, logHabitForDate, deleteHabit, logs } = useHabits();
   const { books } = useBooksContext();
   const { transactions } = useFinanceContext();
+  const { settings } = useSettings();
+  const t = (key) => getText(key, settings.language);
 
-  const todayKey = useMemo(() => new Date().toISOString().split('T')[0], []);
-  const [selectedDate, setSelectedDate] = useState(todayKey);
+  const today = useMemo(() => todayKey(), []);
+  const [selectedDate, setSelectedDate] = useState(today);
   const [showAllHabits, setShowAllHabits] = useState(false);
 
   const phrase = useMemo(() => PHRASES[Math.floor(Math.random() * PHRASES.length)], []);
@@ -200,15 +175,14 @@ export default function HomeScreen() {
     : null;
 
   const thisMonth = currentMonth();
-  const monthTx = transactions.filter(t => t.date?.slice(0, 7) === thisMonth);
-  const totalIncome  = monthTx.filter(t => t.type === 'ingreso').reduce((s, t) => s + t.amount, 0);
-  const totalExpense = monthTx.filter(t => t.type === 'gasto').reduce((s, t) => s + t.amount, 0);
+  const monthTx = transactions.filter(tx => tx.date?.slice(0, 7) === thisMonth);
+  const totalIncome  = monthTx.filter(tx => tx.type === 'ingreso').reduce((s, tx) => s + tx.amount, 0);
+  const totalExpense = monthTx.filter(tx => tx.type === 'gasto').reduce((s, tx) => s + tx.amount, 0);
   const balance = totalIncome - totalExpense;
 
   const streak = useMemo(() => calcStreak(habits, logs), [habits, logs]);
   const percent = useMemo(() => calcDayPercent(habits, logs, selectedDate), [habits, logs, selectedDate]);
 
-  // Hábitos sin agua (tiene su propia card)
   const habitsWithoutWater = habits.filter(
     h => !(h.name?.toLowerCase().includes('agua') && h.type === 'counter')
   );
@@ -218,33 +192,16 @@ export default function HomeScreen() {
 
   const confirmDelete = (habit) => {
     Alert.alert(
-      'Eliminar hábito',
-      `¿Quieres eliminar "${habit.name}"?`,
+      t('deleteHabit'),
+      `${t('deleteHabitConfirm')} "${habit.name}"?`,
       [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Eliminar', style: 'destructive', onPress: () => deleteHabit(habit.id) },
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('delete'), style: 'destructive', onPress: () => deleteHabit(habit.id) },
       ]
     );
   };
 
-  // Semana
-  const weekDays = useMemo(() => {
-    const labels = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-    const now = new Date();
-    const mondayOffset = (now.getDay() + 6) % 7;
-    const monday = new Date(now);
-    monday.setDate(now.getDate() - mondayOffset);
-    return labels.map((label, i) => {
-      const d = new Date(monday);
-      d.setDate(monday.getDate() + i);
-      return {
-        key: `${label}-${i}`, label,
-        day: d.getDate(),
-        dateKey: d.toISOString().split('T')[0],
-        isToday: d.toDateString() === now.toDateString(),
-      };
-    });
-  }, []);
+  const weekDays = useMemo(() => getWeekDays(), []);
 
   if (loading) {
     return (
@@ -260,10 +217,9 @@ export default function HomeScreen() {
         data={visibleHabits}
         keyExtractor={item => item.id}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 110 }}
+        contentContainerStyle={{ paddingBottom: 86 }}
         ListHeaderComponent={
           <View>
-            {/* Top bar */}
             <View style={s.topBar}>
               <View style={s.topBarLeft}>
                 <View style={s.avatar}>
@@ -276,16 +232,14 @@ export default function HomeScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Saludo */}
             <View style={s.greetingBlock}>
-              <Text style={s.greeting}>{getGreeting()}, {USER_NAME}</Text>
+              <Text style={s.greeting}>{getGreeting()}, {settings.userName || 'Amiga'}</Text>
               <Text style={s.phrase}>"{phrase}"</Text>
             </View>
 
-            {/* Card grande progreso */}
             <View style={s.progressCard}>
               <View style={s.progressLeft}>
-                <Text style={s.progressLbl}>RESUMEN DEL DÍA</Text>
+                <Text style={s.progressLbl}>{t('dailySummary')}</Text>
                 <Text style={s.progressVal}>{percent}%</Text>
                 <Text style={s.progressSub}>
                   {habits.filter(h => {
@@ -307,10 +261,9 @@ export default function HomeScreen() {
               </View>
             </View>
 
-            {/* Lectura + Finanzas */}
             <View style={s.twoCol}>
               <TouchableOpacity style={s.bookCard} onPress={() => navigation.navigate('Books')} activeOpacity={0.8}>
-                <Text style={s.cardLbl}>📖 LEYENDO</Text>
+                <Text style={s.cardLbl}>{t('readingNow')}</Text>
                 {readingNow ? (
                   <View style={s.bookRow}>
                     <View style={[s.bookCover, { backgroundColor: readingNow.color ?? colors.primary }]}>
@@ -335,11 +288,11 @@ export default function HomeScreen() {
               </TouchableOpacity>
 
               <TouchableOpacity style={s.financeCard} onPress={() => navigation.navigate('Finanzas')} activeOpacity={0.8}>
-                <Text style={s.cardLbl}>💰 FINANZAS</Text>
+                <Text style={s.cardLbl}>{t('finance')}</Text>
                 <Text style={[s.financeBalance, { color: balance >= 0 ? colors.primary : '#BA1A1A' }]}>
                   {balance >= 0 ? '+' : '-'}{fmtMoney(Math.abs(balance))}
                 </Text>
-                <Text style={s.financeSub}>Balance del mes</Text>
+                <Text style={s.financeSub}>{t('monthlyBalance')}</Text>
                 <View style={s.financeRow}>
                   <View>
                     <Text style={s.financeItemLbl}>Ingresos</Text>
@@ -353,14 +306,12 @@ export default function HomeScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Agua */}
-            <WaterCard habits={habits} logs={logs} selectedDate={selectedDate} logHabit={logHabit} />
+            <WaterCard habits={habits} logs={logs} selectedDate={selectedDate} logHabitForDate={logHabitForDate} />
 
-            {/* Mini semana */}
             <View style={s.weekHeader}>
-              <Text style={s.weekTitle}>Esta semana</Text>
+              <Text style={s.weekTitle}>{t('thisWeek')}</Text>
               <TouchableOpacity onPress={() => navigation.navigate('Week')} style={s.verTodoBtn}>
-                <Text style={s.verTodoText}>Ver todo</Text>
+                <Text style={s.verTodoText}>{t('viewAll')}</Text>
                 <Ionicons name="chevron-forward" size={14} color={colors.primary} />
               </TouchableOpacity>
             </View>
@@ -380,14 +331,13 @@ export default function HomeScreen() {
               })}
             </View>
 
-            {/* Hábitos título */}
             <View style={s.sectionHeader}>
               <Text style={s.sectionTitle}>
-                {selectedDate === todayKey ? 'Hábitos de hoy' : 'Hábitos de este día'}
+                {selectedDate === today ? 'Hábitos de hoy' : 'Hábitos de este día'}
               </Text>
               {habitsWithoutWater.length > 3 && (
                 <TouchableOpacity onPress={() => setShowAllHabits(!showAllHabits)}>
-                  <Text style={s.verTodoText}>{showAllHabits ? 'Ver menos' : 'Ver todos'}</Text>
+                  <Text style={s.verTodoText}>{showAllHabits ? t('viewLess') : t('viewAll')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -397,7 +347,7 @@ export default function HomeScreen() {
           <HabitItem
             item={item}
             value={getValueForDate(item.id)}
-            onLog={(val) => logHabit(item.id, val, selectedDate)}
+            onLog={(val) => logHabitForDate(item.id, val, selectedDate)}
             onEdit={(habit) => navigation.navigate('AddHabit', { habit })}
             onDelete={confirmDelete}
           />
@@ -426,17 +376,17 @@ const s = StyleSheet.create({
   loading:            { color: colors.textMuted, textAlign: 'center', marginTop: 40 },
   empty:              { color: colors.textMuted, textAlign: 'center', marginTop: 20, paddingHorizontal: 20 },
 
-  topBar:             { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 12 },
+  topBar:             { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 4, paddingBottom: 8 },
   topBarLeft:         { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar:             { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primaryFixed, alignItems: 'center', justifyContent: 'center' },
   brand:              { color: colors.primary, fontSize: 20, fontWeight: '600' },
   settingsBtn:        { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceContainer, alignItems: 'center', justifyContent: 'center' },
 
-  greetingBlock:      { paddingHorizontal: 20, marginBottom: 14 },
-  greeting:           { color: colors.text, fontSize: 22, fontWeight: '700', letterSpacing: -0.3, marginBottom: 3 },
+  greetingBlock:      { paddingHorizontal: 18, marginBottom: 8 },
+  greeting:           { color: colors.text, fontSize: 20, fontWeight: '700', letterSpacing: -0.3, marginBottom: 2 },
   phrase:             { color: colors.primary, fontSize: 12, fontStyle: 'italic' },
 
-  progressCard:       { marginHorizontal: 20, marginBottom: 10, backgroundColor: colors.primaryFixed, borderRadius: 20, padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  progressCard:       { marginHorizontal: 18, marginBottom: 8, backgroundColor: colors.primaryFixed, borderRadius: 16, padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   progressLeft:       { flex: 1 },
   progressLbl:        { fontSize: 10, color: colors.primary, letterSpacing: 0.5, marginBottom: 4 },
   progressVal:        { fontSize: 32, fontWeight: '700', color: colors.primary, lineHeight: 36 },
@@ -448,7 +398,7 @@ const s = StyleSheet.create({
   streakNum:          { fontSize: 22, fontWeight: '700', color: colors.primary },
   streakLbl:          { fontSize: 10, color: colors.textMuted },
 
-  twoCol:             { flexDirection: 'row', gap: 10, marginHorizontal: 20, marginBottom: 10 },
+  twoCol:             { flexDirection: 'row', gap: 8, marginHorizontal: 18, marginBottom: 8 },
   bookCard:           { flex: 1, backgroundColor: colors.surfaceContainer, borderRadius: 18, padding: 13 },
   cardLbl:            { fontSize: 10, color: colors.textMuted, marginBottom: 8, letterSpacing: 0.3 },
   bookRow:            { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
@@ -467,7 +417,7 @@ const s = StyleSheet.create({
   financeItemLbl:     { fontSize: 9, color: colors.textMuted },
   financeItemVal:     { fontSize: 11, fontWeight: '600', marginTop: 1 },
 
-  waterCard:          { marginHorizontal: 20, marginBottom: 14, backgroundColor: colors.surfaceContainer, borderRadius: 18, padding: 14 },
+  waterCard:          { marginHorizontal: 18, marginBottom: 8, backgroundColor: colors.surfaceContainer, borderRadius: 16, padding: 12 },
   waterTop:           { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   waterLbl:           { fontSize: 10, color: colors.textMuted, marginBottom: 3, letterSpacing: 0.3 },
   waterVal:           { fontSize: 20, fontWeight: '700', color: colors.text },
@@ -482,11 +432,11 @@ const s = StyleSheet.create({
   lineFilled:         { backgroundColor: colors.primary },
   lineEmpty:          { backgroundColor: colors.surfaceContainerHigh },
 
-  weekHeader:         { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 12 },
+  weekHeader:         { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, marginBottom: 6 },
   weekTitle:          { color: colors.text, fontSize: 16, fontWeight: '600' },
   verTodoBtn:         { flexDirection: 'row', alignItems: 'center', gap: 2 },
   verTodoText:        { color: colors.primary, fontSize: 13, fontWeight: '600' },
-  weekRow:            { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, marginBottom: 20 },
+  weekRow:            { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 18, marginBottom: 10 },
   dayCol:             { alignItems: 'center', gap: 6, minWidth: 36 },
   dayLetter:          { color: colors.textMuted, fontSize: 11, fontWeight: '500' },
   dayLetterActive:    { color: colors.primary, fontWeight: '700' },
@@ -497,10 +447,10 @@ const s = StyleSheet.create({
   dayNumToday:        { color: colors.primary, fontWeight: '700' },
   dayNumSelected:     { color: colors.onPrimary ?? '#fff', fontWeight: '700' },
 
-  sectionHeader:      { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 10 },
+  sectionHeader:      { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, marginBottom: 6 },
   sectionTitle:       { color: colors.text, fontSize: 16, fontWeight: '600' },
 
-  habitItem:          { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surfaceContainerLow, borderRadius: 20, padding: 14, marginHorizontal: 20, marginBottom: 10 },
+  habitItem:          { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surfaceContainerLow, borderRadius: 16, padding: 10, marginHorizontal: 18, marginBottom: 8 },
   habitIconWrap:      { width: 44, height: 44, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   habitEmoji:         { fontSize: 20 },
   habitName:          { color: colors.text, fontSize: 15, fontWeight: '600' },
@@ -511,8 +461,8 @@ const s = StyleSheet.create({
   counterBtn:         { backgroundColor: colors.surfaceContainer, width: 32, height: 32, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   moodWrapper:        { flexDirection: 'row', gap: 6 },
 
-  quoteCard:          { marginHorizontal: 20, marginTop: 10, marginBottom: 16, backgroundColor: colors.surfaceContainerLow, borderRadius: 20, padding: 18 },
+  quoteCard:          { marginHorizontal: 18, marginTop: 6, marginBottom: 12, backgroundColor: colors.surfaceContainerLow, borderRadius: 16, padding: 14 },
   quoteText:          { color: colors.textMuted, fontSize: 12, fontStyle: 'italic', lineHeight: 18, textAlign: 'center' },
 
-  fab:                { position: 'absolute', right: 20, bottom: 28, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', elevation: 6, zIndex: 10, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
+  fab:                { position: 'absolute', right: 16, bottom: 18, width: 54, height: 54, borderRadius: 27, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', elevation: 6, zIndex: 10, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
 });

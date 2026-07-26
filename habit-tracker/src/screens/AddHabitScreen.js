@@ -8,6 +8,8 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { useHabitsContext as useHabits } from '../context/HabitsContext';
+import { useSettings } from '../context/SettingsContext';
+import { getText } from '../utils/i18n';
 
 const EMOJIS = ['🌿','💧','💊','💪','📚','😴','🧘','🚶','🥗','😊','🎯','✍️','🍎','☕','🎵','🧹','💻','🐾','❤️','🏃','🧃','🌞','📝','🎨'];
 
@@ -26,6 +28,8 @@ const TYPES = [
 export default function AddHabitScreen({ navigation, route }) {
   const editingHabit = route.params?.habit ?? null;
   const { addHabit, editHabit } = useHabits();
+  const { settings } = useSettings();
+  const t = (key) => getText(key, settings.language);
 
   const [name, setName]               = useState(editingHabit?.name ?? '');
   const [emoji, setEmoji]             = useState(editingHabit?.emoji ?? '🌿');
@@ -83,13 +87,13 @@ export default function AddHabitScreen({ navigation, route }) {
           <TouchableOpacity onPress={() => navigation.goBack()} style={s.closeBtn}>
             <Ionicons name="close" size={20} color={colors.textMuted} />
           </TouchableOpacity>
-          <Text style={s.headerTitle}>{editingHabit ? 'Editar hábito' : 'Nuevo hábito'}</Text>
+          <Text style={s.headerTitle}>{editingHabit ? t('editHabit') : t('newHabit')}</Text>
           <TouchableOpacity
             onPress={handleSave}
             disabled={!isValid}
             style={[s.saveBtn, !isValid && s.saveBtnDisabled]}
           >
-            <Text style={s.saveBtnText}>Guardar</Text>
+            <Text style={s.saveBtnText}>{t('save')}</Text>
           </TouchableOpacity>
         </View>
 

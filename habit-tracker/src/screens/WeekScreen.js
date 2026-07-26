@@ -7,48 +7,7 @@ import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useHabitsContext as useHabits } from '../context/HabitsContext';
 import { colors } from '../theme/colors';
-
-const fmt = (d) => d.toISOString().split('T')[0];
-
-const getWeekDays = (referenceDate) => {
-  const d = new Date(referenceDate);
-  const day = d.getDay();
-  const diff = day === 0 ? -6 : 1 - day;
-  const monday = new Date(d);
-  monday.setDate(d.getDate() + diff);
-  return Array.from({ length: 7 }, (_, i) => {
-    const date = new Date(monday);
-    date.setDate(monday.getDate() + i);
-    return date;
-  });
-};
-
-const getMonthDays = (year, month) => {
-  const firstDay = new Date(year, month, 1);
-  const lastDay = new Date(year, month + 1, 0);
-  const startOffset = firstDay.getDay() === 0 ? 6 : firstDay.getDay() - 1;
-  const days = [];
-  for (let i = 0; i < startOffset; i++) days.push(null);
-  for (let i = 1; i <= lastDay.getDate(); i++) days.push(new Date(year, month, i));
-  return days;
-};
-
-const DAY_NAMES_SHORT = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
-const DAY_NAMES_FULL  = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-const MONTH_NAMES     = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-
-const calcDayPercent = (habits, logs, dateKey) => {
-  if (!habits.length) return 0;
-  const dayLog = logs[dateKey] ?? {};
-  let done = 0;
-  habits.forEach((h) => {
-    const v = dayLog[h.id];
-    if (h.type === 'boolean' && v === true) done++;
-    else if (h.type === 'counter' && (v || 0) >= (h.goal || 1)) done++;
-    else if (h.type === 'mood' && v) done++;
-  });
-  return Math.round((done / habits.length) * 100);
-};
+import { fmt, getWeekDays, getMonthDays, calcDayPercent, DAY_NAMES_SHORT, MONTH_NAMES } from '../components/habits/habitsUtils';
 
 function HabitRowInteractive({ habit, dayLog, onToggle, onIncrement, onDecrement }) {
   const v = dayLog[habit.id];
@@ -114,7 +73,8 @@ export default function WeekScreen() {
   const [weekRef, setWeekRef] = useState(today);
   const [monthRef, setMonthRef] = useState({ year: today.getFullYear(), month: today.getMonth() });
 
-  const weekDays  = getWeekDays(weekRef);
+  const weekDaysObjs = getWeekDays(weekRef);
+  const weekDays = weekDaysObjs.map(d => new Date(`${d.dateKey}T00:00:00`));
   const monthDays = getMonthDays(monthRef.year, monthRef.month);
 
   const selectedKey = fmt(selectedDate);
@@ -125,7 +85,6 @@ export default function WeekScreen() {
     setWeekRef(date); 
   };
 
-  // ── CABECERA DE LA LISTA (Header Fijo con el scroll nativo)
   const renderHeader = () => {
     const prevWeek = () => { const d = new Date(weekRef); d.setDate(d.getDate() - 7); setWeekRef(d); };
     const nextWeek = () => { const d = new Date(weekRef); d.setDate(d.getDate() + 7); setWeekRef(d); };
@@ -142,12 +101,15 @@ export default function WeekScreen() {
 
     return (
       <View style={s.headerInner}>
-        <View style={s.headerTopRow}>
-          <Text style={s.title}>Calendario</Text>
-          <TouchableOpacity onPress={() => navigation.navigate('Settings')} style={s.settingsBtn} activeOpacity={0.7}>
-            <Ionicons name="settings-outline" size={20} color={colors.text} />
-          </TouchableOpacity>
-        </View>
+       <View style={s.headerTopRow}>
+  <TouchableOpacity onPress={() => navigation.goBack()} style={s.backBtn} activeOpacity={0.7}>
+    <Ionicons name="chevron-back" size={22} color={colors.text} />
+  </TouchableOpacity>
+  <Text style={s.title}>Calendario</Text>
+  <TouchableOpacity onPress={() => navigation.navigate('Settings')} style={s.settingsBtn} activeOpacity={0.7}>
+    <Ionicons name="settings-outline" size={20} color={colors.text} />
+  </TouchableOpacity>
+</View>
 
         <View style={s.viewSelector}>
           {[{ id: 'day', label: 'Día' }, { id: 'week', label: 'Semana' }, { id: 'month', label: 'Mes' }].map((v) => (
@@ -157,7 +119,6 @@ export default function WeekScreen() {
           ))}
         </View>
 
-        {/* CONTENIDO CONDICIONAL DE CONTROLES (SEMANA / MES / DÍA) */}
         {view === 'week' && (
           <View>
             <View style={s.navRow}>
@@ -234,7 +195,6 @@ export default function WeekScreen() {
           </View>
         )}
 
-        {/* Sección de progreso de hábitos (Solo visible en Vista Día y Semana) */}
         {view !== 'month' && (
           <View style={s.progSection}>
             <Text style={s.progLabel}>Hábitos de este día · {calcDayPercent(habits, logs, selectedKey)}%</Text>
@@ -247,17 +207,17 @@ export default function WeekScreen() {
     );
   };
 
-  // Si estamos en vista 'month', no renderizamos hábitos debajo en forma de lista
   const currentListData = view === 'month' ? [] : habits;
 
   return (
     <View style={s.container}>
       <FlatList
         data={currentListData}
-        keyExtractor={(item) => item.id}
-        ListHeaderComponent={renderHeader()}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={s.listContent}
+  keyExtractor={(item) => item.id}
+  style={{ flex: 1 }}
+  ListHeaderComponent={renderHeader()}
+  showsVerticalScrollIndicator={false}
+  contentContainerStyle={s.listContent}
         ListEmptyComponent={
           view !== 'month' && habits.length === 0 ? (
             <Text style={s.empty}>No tienes hábitos todavía.</Text>
@@ -286,14 +246,14 @@ export default function WeekScreen() {
 
 const s = StyleSheet.create({
   container:         { flex: 1, backgroundColor: colors.background },
-  listContent:       { paddingTop: 60, paddingBottom: 100 }, 
+  listContent:       { paddingTop: 30,paddingBottom: 30, paddingBottom: 100 }, 
   headerInner:       { width: '100%' },
 
   header:            { paddingHorizontal: 20, marginBottom: 16 },
   headerTopRow:      { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 16 },
   title:             { color: colors.text, fontSize: 26, fontWeight: '700', letterSpacing: -0.5 },
   settingsBtn:       { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
-
+backBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
   viewSelector:      { flexDirection: 'row', backgroundColor: colors.card, borderRadius: 14, padding: 4, marginHorizontal: 20, marginBottom: 10 },
   viewBtn:           { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 10 },
   viewBtnActive:     { backgroundColor: colors.purple },

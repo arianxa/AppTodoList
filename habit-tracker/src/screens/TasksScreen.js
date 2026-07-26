@@ -8,6 +8,8 @@ import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTasksContext } from '../context/TasksContext';
 import { colors } from '../theme/colors';
+import { useSettings } from '../context/SettingsContext';
+import { getText } from '../utils/i18n';
 
 const INITIAL_CATEGORIES = [
   { id: 'personal', label: 'Personal', emoji: '👤' },
@@ -33,6 +35,8 @@ const isOverdue = (dateStr) => dateStr && dateStr < todayKey;
 
 // ── Modal añadir/editar ───────────────────────────────
 function TaskModal({ visible, onClose, onSave, editingTask, categories }) {
+  const { settings } = useSettings();
+  const t = (key) => getText(key, settings.language);
   const [title, setTitle]       = useState(editingTask?.title ?? '');
   const [category, setCategory] = useState(editingTask?.category ?? 'personal');
   const [priority, setPriority] = useState(editingTask?.priority ?? 'media');
@@ -71,11 +75,11 @@ function TaskModal({ visible, onClose, onSave, editingTask, categories }) {
           {/* Header */}
           <View style={m.topBar}>
             <TouchableOpacity onPress={onClose}>
-              <Text style={m.cancel}>Cancelar</Text>
+              <Text style={m.cancel}>{t('cancel')}</Text>
             </TouchableOpacity>
-            <Text style={m.topTitle}>{editingTask ? 'Editar tarea' : 'Nueva tarea'}</Text>
+            <Text style={m.topTitle}>{editingTask ? t('editTask') : t('newTask')}</Text>
             <TouchableOpacity onPress={handleSave} disabled={!isValid}>
-              <Text style={[m.save, !isValid && m.saveDisabled]}>Guardar</Text>
+              <Text style={[m.save, !isValid && m.saveDisabled]}>{t('save')}</Text>
             </TouchableOpacity>
           </View>
 
@@ -215,6 +219,8 @@ function TaskCard({ task, onToggle, onEdit, onDelete, categories, onPickStart })
 export default function TasksScreen() {
   const navigation = useNavigation();
   const { tasks, addTask, toggleTask, editTask, deleteTask } = useTasksContext();
+  const { settings } = useSettings();
+  const t = (key) => getText(key, settings.language);
   const [selectedCategories, setSelectedCategories] = useState(['personal', 'trabajo']);
   const [modalVisible, setModalVisible] = useState(false);
   const [editingTask, setEditingTask] = useState(null);
@@ -268,8 +274,8 @@ export default function TasksScreen() {
         {/* Header principal */}
         <View style={s.headerBlock}>
           <View>
-            <Text style={s.headerTitle}>Organiza tu día</Text>
-            <Text style={s.headerSubtitle}>Completa tus tareas con enfoque</Text>
+            <Text style={s.headerTitle}>{t('organizeDay')}</Text>
+            <Text style={s.headerSubtitle}>{t('focusTasks')}</Text>
           </View>
           <TouchableOpacity 
             style={s.headerIcon}

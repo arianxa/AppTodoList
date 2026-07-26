@@ -3,8 +3,9 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createStackNavigator } from "@react-navigation/stack";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
-
-import { SettingsProvider } from './src/context/SettingsContext';
+import { Platform } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSettings, SettingsProvider } from "./src/context/SettingsContext";
 import { HabitsProvider }   from "./src/context/HabitsContext";
 import { TasksProvider }    from "./src/context/TasksContext";
 import { BooksProvider }    from "./src/context/BooksContext";
@@ -19,6 +20,7 @@ import AddHabitScreen from "./src/screens/AddHabitScreen";
 import BooksScreen    from "./src/screens/BooksScreen";
 import FinanceScreen  from "./src/screens/FinanceScreen";
 import HabitsScreen  from "./src/screens/HabitsScreen";
+import OnboardingScreen from "./src/screens/OnboardingScreen";
 
 
 import { colors } from "./src/theme/colors";
@@ -35,12 +37,15 @@ function HomeStackScreen() {
         component={HomeScreen}
         initialParams={{ mode: "home" }}
       />
-      <HomeStack.Screen name="Week" component={WeekScreen} />
     </HomeStack.Navigator>
   );
 }
 
 function TabNavigator() {
+  const insets = useSafeAreaInsets();
+  const tabBarHeight = Platform.OS === "ios" ? 84 : 74;
+  const tabBarPaddingBottom = insets.bottom + 8;
+
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -48,12 +53,31 @@ function TabNavigator() {
         tabBarStyle: {
           backgroundColor: colors.card,
           borderTopWidth: 0,
-          paddingBottom: 8,
+          paddingBottom: tabBarPaddingBottom,
           paddingTop: 8,
-          height: 60,
+          paddingHorizontal: 6,
+          height: tabBarHeight + insets.bottom,
+          minHeight: tabBarHeight + insets.bottom,
+          elevation: 0,
+          shadowOpacity: 0,
         },
         tabBarActiveTintColor: colors.purple,
         tabBarInactiveTintColor: colors.textMuted,
+        tabBarLabelStyle: {
+          fontSize: 10,
+          fontWeight: "600",
+          marginTop: 2,
+          lineHeight: 12,
+        },
+        tabBarIconStyle: {
+          marginBottom: 0,
+        },
+        tabBarItemStyle: {
+          paddingVertical: 4,
+          justifyContent: "center",
+          minHeight: 56,
+          borderRadius: 14,
+        },
         tabBarIcon: ({ focused, color, size }) => {
           const icons = {
             Home:       focused ? "home"     : "home-outline",
@@ -72,17 +96,44 @@ function TabNavigator() {
       <Tab.Screen name="Tareas"     component={TasksScreen} />
       <Tab.Screen name="Biblioteca" component={BooksScreen} />
       <Tab.Screen name="Finanzas"   component={FinanceScreen} />
-      <Tab.Screen
+      {/* <Tab.Screen
   name="Settings"
   component={SettingsScreen}
   options={{ tabBarItemStyle: { display: 'none' } }}
-/>
+/> */}
 <Tab.Screen
   name="Stats"
   component={StatsScreen}
   options={{ tabBarItemStyle: { display: 'none' } }}
 />
     </Tab.Navigator>
+  );
+}
+
+function AppNavigator() {
+  const { settings, loading } = useSettings();
+
+  if (loading) {
+    return null;
+  }
+
+  return (
+    <NavigationContainer>
+      <StatusBar style="auto" />
+      <Stack.Navigator screenOptions={{ headerShown: false }} initialRouteName={settings.hasCompletedOnboarding ? "Tabs" : "Onboarding"}>
+        {!settings.hasCompletedOnboarding ? (
+          <Stack.Screen name="Onboarding" component={OnboardingScreen} />
+        ) : null}
+        <Stack.Screen name="Tabs" component={TabNavigator} />
+        <Stack.Screen name="Week" component={WeekScreen} />
+        <Stack.Screen name="AddHabitGlobal" component={AddHabitScreen} options={{ presentation: "modal" }} />
+        <Stack.Screen name="AddHabit" component={AddHabitScreen} options={{ presentation: "modal" }} />
+        <Stack.Screen name="BooksGlobal" component={BooksScreen} />
+        <Stack.Screen name="Books" component={BooksScreen} />
+        <Stack.Screen name="Settings" component={SettingsScreen} />
+        <Stack.Screen name="Stats" component={StatsScreen} />
+      </Stack.Navigator>
+    </NavigationContainer>
   );
 }
 
@@ -93,22 +144,7 @@ export default function App() {
         <TasksProvider>
           <BooksProvider>
             <FinanceProvider>
-              <NavigationContainer>
-                <StatusBar style="auto" />
-                <Stack.Navigator screenOptions={{ headerShown: false }}>
-                  <Stack.Screen name="Tabs"          component={TabNavigator} />
-                  <Stack.Screen
-                    name="AddHabitGlobal"
-                    component={AddHabitScreen}
-                    options={{ presentation: "modal" }}
-                  />
-                  <Stack.Screen name="AddHabit"  component={AddHabitScreen} options={{ presentation: "modal" }} />
-                  <Stack.Screen name="BooksGlobal"   component={BooksScreen} />
-                  <Stack.Screen name="Books"         component={BooksScreen} />
-                  <Stack.Screen name="Settings"      component={SettingsScreen} />
-                  <Stack.Screen name="Stats"         component={StatsScreen} />
-                </Stack.Navigator>
-              </NavigationContainer>
+              <AppNavigator />
             </FinanceProvider>
           </BooksProvider>
         </TasksProvider>

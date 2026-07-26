@@ -6,6 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useBooksContext } from '../context/BooksContext';
 import { colors } from '../theme/colors';
 import { FILTERS } from '../constants/books';
+import { useSettings } from '../context/SettingsContext';
+import { getText } from '../utils/i18n';
 import BookCover from '../components/books/BookCover';
 import BookModal from '../components/books/BookModal';
 import BookMenu from '../components/books/BookMenu';
@@ -14,6 +16,8 @@ export default function BooksScreen() {
 
   const navigation = useNavigation();
   const { books, addBook, editBook, deleteBook } = useBooksContext();
+  const { settings } = useSettings();
+  const t = (key) => getText(key, settings.language);
   const [filter, setFilter]             = useState('Todos');
   const [modalVisible, setModalVisible] = useState(false);
   const [editingBook, setEditingBook]   = useState(null);
@@ -57,7 +61,7 @@ export default function BooksScreen() {
           <TouchableOpacity onPress={() => navigation.goBack()} style={s.backBtn}>
             <Ionicons name="chevron-back" size={22} color={colors.text} />
           </TouchableOpacity>
-          <Text style={s.headerTitle}>Mi biblioteca</Text>
+          <Text style={s.headerTitle}>{t('myLibrary')}</Text>
        <TouchableOpacity onPress={() => navigation.navigate('Settings')} style={s.settingsBtn}>
           <Ionicons name="settings-outline" size={20} color={colors.textMuted} />
         </TouchableOpacity>

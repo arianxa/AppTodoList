@@ -13,6 +13,8 @@ import { useRef } from 'react';
 
 
 export default function BookModal({ visible, onClose, onSave, onDelete, editingBook }) {
+  const { settings } = useSettings();
+  const t = (key) => getText(key, settings.language);
   const [title, setTitle]         = useState('');
   const [author, setAuthor]       = useState('');
   const [totalPages, setTotal]    = useState('');
@@ -306,7 +308,7 @@ export default function BookModal({ visible, onClose, onSave, onDelete, editingB
 
             {editingBook && (
               <TouchableOpacity style={m.deleteBtn} onPress={handleDelete}>
-                <Text style={m.deleteBtnText}>🗑️ Eliminar libro de la colección</Text>
+                <Text style={m.deleteBtnText}>{t('deleteBookCollection')}</Text>
               </TouchableOpacity>
             )}
           </ScrollView>
@@ -316,16 +318,16 @@ export default function BookModal({ visible, onClose, onSave, onDelete, editingB
             <View style={cd.overlay}>
               <View style={cd.card}>
                 <Text style={cd.emoji}>🗑️</Text>
-                <Text style={cd.title}>Eliminar libro</Text>
+                <Text style={cd.title}>{t('deleteBookConfirm')}</Text>
                 <Text style={cd.message}>
                   ¿Seguro que quieres borrar "{editingBook?.title}" de tu colección? Esta acción no se puede deshacer.
                 </Text>
                 <View style={cd.actions}>
                   <TouchableOpacity style={cd.cancelBtn} onPress={() => setConfirmDeleteVisible(false)}>
-                    <Text style={cd.cancelText}>Cancelar</Text>
+                    <Text style={cd.cancelText}>{t('cancel')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity style={cd.deleteBtn} onPress={confirmDelete}>
-                    <Text style={cd.deleteText}>Eliminar</Text>
+                    <Text style={cd.deleteText}>{t('delete')}</Text>
                   </TouchableOpacity>
                 </View>
               </View>

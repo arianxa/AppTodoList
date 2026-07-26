@@ -6,8 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { useHabitsContext as useHabits } from '../context/HabitsContext';
 import { useBooksContext } from '../context/BooksContext';
-
-const USER_NAME = 'Rowan';
+import { useSettings } from '../context/SettingsContext';
+import { getText } from '../utils/i18n';
 
 const PHRASES = [
   'Respira profundo y sigue adelante.',
@@ -89,6 +89,8 @@ export default function HomeScreen() {
   const navigation = useNavigation();
   const { habits, loading, logHabit, deleteHabit, logs } = useHabits();
   const { books } = useBooksContext();
+  const { settings } = useSettings();
+  const t = (key) => getText(key, settings.language);
 
   // 1. Estado para controlar qué día del mini calendario está seleccionado (Por defecto HOY)
   const todayKey = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -128,11 +130,11 @@ export default function HomeScreen() {
 
   const confirmDelete = (habit) => {
     Alert.alert(
-      'Eliminar hábito',
-      `¿Quieres eliminar "${habit.name}"?`,
+      t('deleteHabit'),
+      `${t('deleteHabitConfirm')} "${habit.name}"?`,
       [
-        { text: 'Cancelar', style: 'cancel' },
-        { text: 'Eliminar', style: 'destructive', onPress: () => deleteHabit(habit.id) },
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('delete'), style: 'destructive', onPress: () => deleteHabit(habit.id) },
       ]
     );
   };
@@ -154,7 +156,7 @@ export default function HomeScreen() {
 
       {/* Saludo */}
       <View style={s.greetingBlock}>
-        <Text style={s.greeting}>{getGreeting()}, {USER_NAME}</Text>
+        <Text style={s.greeting}>{getGreeting()}, {settings.userName || 'Amiga'}</Text>
         <Text style={s.phrase}>"{phrase}"</Text>
       </View>
 
@@ -171,9 +173,9 @@ export default function HomeScreen() {
 
       {/* Esta semana con "Ver todo" */}
       <View style={s.weekHeader}>
-        <Text style={s.weekTitle}>Esta semana</Text>
+        <Text style={s.weekTitle}>{t('thisWeek')}</Text>
         <TouchableOpacity onPress={() => navigation.navigate('Week')} style={s.verTodoBtn}>
-          <Text style={s.verTodoText}>Ver todo</Text>
+          <Text style={s.verTodoText}>{t('viewAll')}</Text>
           <Ionicons name="chevron-forward" size={14} color={colors.primary} />
         </TouchableOpacity>
       </View>
@@ -209,7 +211,7 @@ export default function HomeScreen() {
       {/* Título dinámico según el día seleccionado */}
       <View style={s.sectionHeader}>
         <Text style={s.sectionTitle}>
-          {selectedDate === todayKey ? 'Hábitos de hoy' : 'Hábitos de este día'}
+          {selectedDate === todayKey ? t('habitsToday') : t('habitsThisDay')}
         </Text>
         {readingNow.length > 0 && (
           <Text style={s.readingNote} numberOfLines={1}>📚 {readingNow[0].title}</Text>
@@ -218,26 +220,19 @@ export default function HomeScreen() {
     </View>
   );
 
-  const ListFooter = () => (
-    <View>
-      <View style={s.statsRow}>
-        <View style={s.statCard}>
-          <Ionicons name="trending-up-outline" size={18} color={colors.primary} />
-          <Text style={s.statLabel}>Progreso seleccionado</Text>
-          <Text style={s.statValue}>{percent}%</Text>
-        </View>
-        <View style={s.statCard}>
-          <Ionicons name="moon-outline" size={18} color={colors.primary} />
-          <Text style={s.statLabel}>Calidad de Sueño</Text>
-          <Text style={s.statValue}>—</Text>
-        </View>
-      </View>
-
-      <View style={s.quoteCard}>
-        <Text style={s.quoteText}>"{phrase}"</Text>
-      </View>
+const ListFooter = () => (
+  <View>
+    <View style={s.statCardFull}>
+      <Ionicons name="trending-up-outline" size={18} color={colors.primary} />
+      <Text style={s.statLabel}>Progreso seleccionado</Text>
+      <Text style={s.statValue}>{percent}%</Text>
     </View>
-  );
+
+    <View style={s.quoteCard}>
+      <Text style={s.quoteText}>"{phrase}"</Text>
+    </View>
+  </View>
+);
 
   return (
     <SafeAreaView style={s.container} edges={['top', 'left', 'right']}>
@@ -374,23 +369,23 @@ const s = StyleSheet.create({
   brand:             { color: colors.primary, fontSize: 20, fontWeight: '600' },
   settingsBtn:       { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceContainer, alignItems: 'center', justifyContent: 'center' },
 
-  greetingBlock:     { paddingHorizontal: 20, marginBottom: 16 },
+  greetingBlock:     { paddingHorizontal: 18, marginBottom: 10 },
   greeting:          { color: colors.text, fontSize: 24, fontWeight: '700', letterSpacing: -0.3, marginBottom: 4 },
   phrase:            { color: colors.primary, fontSize: 13, fontStyle: 'italic', lineHeight: 18 },
 
-  streakCard:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 20, marginBottom: 20, backgroundColor: colors.surfaceContainerLow, borderRadius: 20, padding: 18 },
+  streakCard:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 18, marginBottom: 12, backgroundColor: colors.surfaceContainerLow, borderRadius: 16, padding: 14 },
   streakLabel:       { fontSize: 11, color: colors.textMuted, letterSpacing: 0.5, marginBottom: 6 },
   streakValue:       { fontSize: 19, fontWeight: '700', color: colors.text },
   streakIconWrap:    { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primaryFixed, alignItems: 'center', justifyContent: 'center' },
 
   /* CABECERA CON VER TODO */
-  weekHeader:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 14 },
+  weekHeader:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, marginBottom: 10 },
   weekTitle:         { color: colors.text, fontSize: 17, fontWeight: '600' },
   verTodoBtn:        { flexDirection: 'row', alignItems: 'center', gap: 2 },
   verTodoText:       { color: colors.primary, fontSize: 13, fontWeight: '600' },
 
   /* MINI CALENDARIO INTERACTIVO */
-  weekRow:           { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, marginBottom: 24 },
+  weekRow:           { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 18, marginBottom: 14 },
   dayCol:            { alignItems: 'center', gap: 6, minWidth: 36 },
   dayLetter:         { color: colors.textMuted, fontSize: 11, fontWeight: '500' },
   dayLetterActive:   { color: colors.primary, fontWeight: '700' },
@@ -403,11 +398,11 @@ const s = StyleSheet.create({
   dayNumToday:       { color: colors.primary, fontWeight: '700' },
   dayNumSelected:    { color: colors.onPrimary ?? '#fff', fontWeight: '700' },
 
-  sectionHeader:     { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 14 },
+  sectionHeader:     { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 18, marginBottom: 10 },
   sectionTitle:      { color: colors.text, fontSize: 17, fontWeight: '600' },
   readingNote:       { color: colors.textMuted, fontSize: 11, maxWidth: 140 },
 
-  habitItem:         { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surfaceContainerLow, borderRadius: 20, padding: 14, marginHorizontal: 20, marginBottom: 10 },
+  habitItem:         { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surfaceContainerLow, borderRadius: 16, padding: 10, marginHorizontal: 18, marginBottom: 8 },
   habitIconWrap:     { width: 44, height: 44, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   habitIconEmoji:    { fontSize: 20 },
   habitItemName:     { color: colors.text, fontSize: 15, fontWeight: '600' },
@@ -420,12 +415,11 @@ const s = StyleSheet.create({
   moodWrapper:       { flexDirection: 'row', gap: 6 },
   moodEmoji:         { fontSize: 18 },
 
-  statsRow:          { flexDirection: 'row', gap: 10, marginHorizontal: 20, marginTop: 14, marginBottom: 16 },
-  statCard:          { flex: 1, backgroundColor: colors.surfaceContainer, borderRadius: 20, padding: 16, gap: 6 },
-  statLabel:         { color: colors.textMuted, fontSize: 12 },
-  statValue:         { color: colors.text, fontSize: 18, fontWeight: '700' },
+statCardFull:      { backgroundColor: colors.surfaceContainer, borderRadius: 20, padding: 16, gap: 6, marginHorizontal: 20, marginTop: 14, marginBottom: 16 },
+statLabel:         { color: colors.textMuted, fontSize: 12 },
+statValue:         { color: colors.text, fontSize: 18, fontWeight: '700' },
 
-  quoteCard:         { marginHorizontal: 20, marginBottom: 16, backgroundColor: colors.surfaceContainerLow, borderRadius: 20, padding: 20 },
+  quoteCard:         { marginHorizontal: 18, marginBottom: 12, backgroundColor: colors.surfaceContainerLow, borderRadius: 16, padding: 14 },
   quoteText:         { color: colors.textMuted, fontSize: 13, fontStyle: 'italic', lineHeight: 20, textAlign: 'center' },
 
   fab: {

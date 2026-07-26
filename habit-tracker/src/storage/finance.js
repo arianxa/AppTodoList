@@ -5,6 +5,8 @@ const KEYS = {
   budgets:      '@sentir:budgets',
   debts:        '@sentir:debts',
   goals:        '@sentir:goals',
+    customCategories: '@sentir:customCategories',
+      hiddenCategories: '@sentir:hiddenCategories',
 };
 
 export const getTransactions = async () => {
@@ -34,3 +36,15 @@ export const getGoals = async () => {
 };
 export const saveGoals = async (data) =>
   AsyncStorage.setItem(KEYS.goals, JSON.stringify(data));
+export const getCustomCategories = async () => {
+  const raw = await AsyncStorage.getItem(KEYS.customCategories);
+  return raw ? JSON.parse(raw) : [];
+};
+export const saveCustomCategories = async (data) =>
+  AsyncStorage.setItem(KEYS.customCategories, JSON.stringify(data));
+export const getHiddenCategories = async () => {
+  const raw = await AsyncStorage.getItem(KEYS.hiddenCategories);
+  return raw ? JSON.parse(raw) : [];
+};
+export const saveHiddenCategories = async (data) =>
+  AsyncStorage.setItem(KEYS.hiddenCategories, JSON.stringify(data));
