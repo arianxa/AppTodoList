@@ -162,9 +162,15 @@ const excludeIdsForBudget = useMemo(() => {
   };
 
   // Cierre de Modales
-  const closeDeleteBudgetModal = () => { setDeleteBudgetVisible(false); setDeleteBudgetTarget(null); };
-  const closeDeleteTxModal = () => { setDeleteTxVisible(false); setDeleteTxTarget(null); };
-  const closeReassignExpenses = () => { setReassignExpensesVisible(false); setReassignDeleteBudgetTarget(null); };
+  const closeDeleteBudgetModal = () => { setDeleteBudgetVisible(false); 
+    // setDeleteBudgetTarget(null); 
+  };
+  const closeDeleteTxModal = () => { setDeleteTxVisible(false);
+    //  setDeleteTxTarget(null);
+     };
+  const closeReassignExpenses = () => { setReassignExpensesVisible(false); 
+    // setReassignDeleteBudgetTarget(null);
+   };
 
   const openReassignExpenses = (budget) => {
     setReassignDeleteBudgetTarget(budget);
@@ -298,6 +304,7 @@ const handleUpdateTx = ({ concept, amount, category }) => {
   };
 
   return (
+    <>
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
       {/* Header Selector */}
       <View style={s.filterHeader}>
@@ -608,14 +615,6 @@ const handleUpdateTx = ({ concept, amount, category }) => {
         onSave={handleSaveCategoryTx}
       />
 
-      <EditExpenseModal
-        visible={!!editingTx}
-        tx={editingTx}
-        onClose={() => setEditingTxState(null)}
-        onSave={handleUpdateTx}
-        onDelete={handleDeleteTx}
-      />
-
       <ReassignBudgetModal
         visible={!!reassignFrom}
         reassignFrom={reassignFrom}
@@ -681,6 +680,19 @@ const handleUpdateTx = ({ concept, amount, category }) => {
         onConfirm={handleConfirmReassignExpenses}
       />
     </ScrollView>
+
+    {/* Fuera del ScrollView: al ser una vista superpuesta normal (no un
+        <Modal> nativo), si viviera dentro del ScrollView heredaría su
+        posición de scroll y se descolocaría según cuánto hubieras bajado
+        antes de abrirlo. */}
+    <EditExpenseModal
+      visible={!!editingTx}
+      tx={editingTx}
+      onClose={() => setEditingTxState(null)}
+      onSave={handleUpdateTx}
+      onDelete={handleDeleteTx}
+    />
+    </>
   );
 }
 

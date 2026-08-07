@@ -58,10 +58,7 @@ export default function BooksScreen() {
 
         {/* Header */}
         <View style={s.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={s.backBtn}>
-            <Ionicons name="chevron-back" size={22} color={colors.text} />
-          </TouchableOpacity>
-          <Text style={s.headerTitle}>{t('myLibrary')}</Text>
+       <Text style={s.headerTitle}>{t('myLibrary')}</Text>
        <TouchableOpacity onPress={() => navigation.navigate('Settings')} style={s.settingsBtn}>
           <Ionicons name="settings-outline" size={20} color={colors.textMuted} />
         </TouchableOpacity>
@@ -237,9 +234,8 @@ export default function BooksScreen() {
 const s = StyleSheet.create({
   container:            { flex: 1, backgroundColor: colors.background },
   header:               { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 8, paddingBottom: 16 },
-  backBtn:              { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceContainer, alignItems: 'center', justifyContent: 'center' },
-  headerTitle:          { color: colors.text, fontSize: 18, fontWeight: '600' },
-  addBtn:               { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  headerTitle:         { color: colors.text, fontSize: 26, fontWeight: '700', letterSpacing: -0.5 },
+  settingsBtn:          { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceContainer, alignItems: 'center', justifyContent: 'center' },
 
   statsRow:             { flexDirection: 'row', marginHorizontal: 20, marginBottom: 20, backgroundColor: colors.surfaceContainer, borderRadius: 16, paddingVertical: 14 },
   statItem:             { flex: 1, alignItems: 'center' },

@@ -23,7 +23,7 @@ const translations = {
   habitsThisDay: { es: 'Hábitos de este día', en: 'Habits for this day' },
   readingNow: { es: '📖 LEYENDO', en: '📖 READING' },
   monthlyBalance: { es: 'Balance del mes', en: 'Monthly balance' },
-  organizeDay: { es: 'Organiza tu día', en: 'Organize your day' },
+  organizeDay: { es: 'Tareas', en: 'Tasks' },
   focusTasks: { es: 'Completa tus tareas con enfoque', en: 'Complete your tasks with focus' },
   myLibrary: { es: 'Mi biblioteca', en: 'My library' },
   readingProgress: { es: 'Progreso de lectura', en: 'Reading progress' },

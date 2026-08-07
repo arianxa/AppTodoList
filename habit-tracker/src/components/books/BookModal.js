@@ -10,11 +10,17 @@ import { STATUSES, COVER_COLORS, GOOGLE_BOOKS_API_KEY } from '../../constants/bo
 import BookCover from './BookCover';
 import StarRating from './StarRating';
 import { useRef } from 'react';
+import { useSettings } from '../../context/SettingsContext';
+import { getText } from '../../utils/i18n';
+import { useKeyboardOffset } from '../../hooks/useKeyboardOffset';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 
 export default function BookModal({ visible, onClose, onSave, onDelete, editingBook }) {
   const { settings } = useSettings();
   const t = (key) => getText(key, settings.language);
+  const kbHeight = useKeyboardOffset();
+  const insets = useSafeAreaInsets();
   const [title, setTitle]         = useState('');
   const [author, setAuthor]       = useState('');
   const [totalPages, setTotal]    = useState('');
@@ -97,7 +103,7 @@ export default function BookModal({ visible, onClose, onSave, onDelete, editingB
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={m.overlay}>
-        <View style={m.sheet}>
+        <View style={[m.sheet, { paddingBottom: Math.max(40, insets.bottom + 20), marginBottom: kbHeight }]}>
           <View style={m.topBar}>
             <TouchableOpacity onPress={onClose}>
               <Text style={m.cancel}>Cancelar</Text>
@@ -108,7 +114,7 @@ export default function BookModal({ visible, onClose, onSave, onDelete, editingB
             </TouchableOpacity>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <View style={{ alignItems: 'center', marginBottom: 12 }}>
               <BookCover book={{ title, author, color, coverUrl }} width={90} height={130} borderRadius={12} />
 
@@ -118,46 +124,6 @@ export default function BookModal({ visible, onClose, onSave, onDelete, editingB
                   <Text style={[m.searchCoverText, { color: colors.text }]}>🖼️ Subir foto</Text>
                 </TouchableOpacity>
               </View>
-{/* 
-              {bookOptions.length > 0 && (
-                <View style={{ marginTop: 16, width: '100%', paddingHorizontal: 4 }}>
-                  <Text style={[m.label, { marginTop: 0, marginBottom: 8, textAlign: 'center' }]}>
-                    ¿No es la correcta? Selecciona otra edición:
-                  </Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingBottom: 4 }}>
-                    {bookOptions.map((item, index) => {
-                      const info = item.volumeInfo;
-                      const thumb = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail;
-                      const secureThumb = thumb ? thumb.replace(/^http:\/\//i, 'https://') : null;
-                      const isSelected = coverUrl === secureThumb;
-                      return (
-                        <TouchableOpacity
-                          key={item.id || index}
-                          activeOpacity={0.8}
-                          onPress={() => {
-                            if (info.title) setTitle(info.title);
-                            if (info.authors) setAuthor(info.authors.join(', '));
-                            if (info.pageCount) setTotal(info.pageCount.toString());
-                            setCoverUrl(secureThumb);
-                          }}
-                          style={{
-                            opacity: isSelected ? 1 : 0.5,
-                            borderWidth: isSelected ? 2 : 0,
-                            borderColor: colors.primary,
-                            borderRadius: 8,
-                            padding: isSelected ? 2 : 0,
-                          }}
-                        >
-                          <BookCover
-                            book={{ title: info.title, author: info.authors?.[0], coverUrl: secureThumb }}
-                            width={60} height={85} borderRadius={6}
-                          />
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                </View>
-              )} */}
 
               {coverUrl && (
                 <TouchableOpacity onPress={() => setCoverUrl(null)}>

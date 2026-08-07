@@ -32,11 +32,18 @@ export default function AddHabitScreen({ navigation, route }) {
   const t = (key) => getText(key, settings.language);
 
   const [name, setName]               = useState(editingHabit?.name ?? '');
+  const [group, setGroup]             = useState(editingHabit?.group ?? '');
   const [emoji, setEmoji]             = useState(editingHabit?.emoji ?? '🌿');
   const [color, setColor]             = useState(editingHabit?.color ?? '#8A9A84');
   const [type, setType]               = useState(editingHabit?.type ?? 'boolean');
   const [goal, setGoal]               = useState(editingHabit?.goal?.toString() ?? '1');
   const [unit, setUnit]               = useState(editingHabit?.unit ?? '');
+  const [note, setNote]               = useState(editingHabit?.note ?? '');
+  
+  // Estado para sub-hábitos
+  const [subHabits, setSubHabits]     = useState(editingHabit?.subHabits ?? []);
+  const [newSubHabitText, setNewSubHabitText] = useState('');
+
   const [reminderEnabled, setReminderEnabled] = useState(!!editingHabit?.reminder);
   const [showPicker, setShowPicker]   = useState(false);
   const [reminderTime, setReminderTime] = useState(() => {
@@ -53,15 +60,32 @@ export default function AddHabitScreen({ navigation, route }) {
   const isValid = name.trim().length > 0;
   const reminderString = `${String(reminderTime.getHours()).padStart(2, '0')}:${String(reminderTime.getMinutes()).padStart(2, '0')}`;
 
+  const handleAddSubHabit = () => {
+    if (!newSubHabitText.trim()) return;
+    const item = {
+      id: Date.now().toString(),
+      name: newSubHabitText.trim(),
+    };
+    setSubHabits([...subHabits, item]);
+    setNewSubHabitText('');
+  };
+
+  const handleRemoveSubHabit = (subId) => {
+    setSubHabits(subHabits.filter(s => s.id !== subId));
+  };
+
   const handleSave = async () => {
     if (!isValid) return;
     try {
       const habit = {
         ...(editingHabit ?? {}),
         name: name.trim(),
+        group: group.trim() || undefined,
         emoji, color, type,
         goal: type === 'counter' ? Number(goal) : undefined,
         unit: type === 'counter' ? unit : undefined,
+        subHabits: subHabits.length > 0 ? subHabits : undefined,
+        note: note.trim() || undefined,
         reminder: reminderEnabled ? reminderString : undefined,
         notificationId: null,
       };
@@ -79,10 +103,8 @@ export default function AddHabitScreen({ navigation, route }) {
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={s.sheet}
       >
-        {/* Handle */}
         <View style={s.handle} />
 
-        {/* Header */}
         <View style={s.header}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={s.closeBtn}>
             <Ionicons name="close" size={20} color={colors.textMuted} />
@@ -102,7 +124,6 @@ export default function AddHabitScreen({ navigation, route }) {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Preview */}
           <View style={s.preview}>
             <View style={[s.previewCircle, { backgroundColor: color + '30' }]}>
               <View style={[s.previewCircleInner, { backgroundColor: color }]}>
@@ -115,19 +136,65 @@ export default function AddHabitScreen({ navigation, route }) {
             </Text>
           </View>
 
-          {/* Nombre */}
           <Text style={s.label}>Nombre</Text>
           <TextInput
             style={s.input}
             value={name}
             onChangeText={setName}
-            placeholder="Ej: Beber agua"
+            placeholder="Ej: Suplementación"
             placeholderTextColor={colors.textMuted}
             maxLength={30}
             autoFocus={!editingHabit}
           />
 
-          {/* Emoji */}
+          <Text style={s.label}>Grupo (opcional)</Text>
+          <TextInput
+            style={s.input}
+            value={group}
+            onChangeText={setGroup}
+            placeholder="Ej: Salud y Bienestar"
+            placeholderTextColor={colors.textMuted}
+            maxLength={30}
+          />
+          <Text style={s.hint}>Hábitos con el mismo nombre de grupo aparecerán juntos en la lista.</Text>
+
+          {/* Sección de Sub-hábitos */}
+          <Text style={s.label}>Sub-hábitos (opcional)</Text>
+          <View style={s.subHabitInputRow}>
+            <TextInput
+              style={[s.input, { flex: 1 }]}
+              value={newSubHabitText}
+              onChangeText={setNewSubHabitText}
+              placeholder="Ej: Proteína, Creatina..."
+              placeholderTextColor={colors.textMuted}
+              onSubmitEditing={handleAddSubHabit}
+            />
+            <TouchableOpacity style={[s.addSubBtn, { backgroundColor: color }]} onPress={handleAddSubHabit}>
+              <Ionicons name="add" size={20} color="#fff" />
+            </TouchableOpacity>
+          </View>
+
+          {subHabits.map((sub) => (
+            <View key={sub.id} style={s.subHabitChip}>
+              <Text style={s.subHabitChipText}>{sub.name}</Text>
+              <TouchableOpacity onPress={() => handleRemoveSubHabit(sub.id)}>
+                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
+          ))}
+
+          {/* Sección de Notas */}
+          <Text style={s.label}>Notas (opcional)</Text>
+          <TextInput
+            style={[s.input, s.textArea]}
+            value={note}
+            onChangeText={setNote}
+            placeholder="Ej: Tomar con la comida principal..."
+            placeholderTextColor={colors.textMuted}
+            multiline
+            numberOfLines={3}
+          />
+
           <Text style={s.label}>Emoji</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.emojiScroll}>
             {EMOJIS.map(e => (
@@ -141,7 +208,6 @@ export default function AddHabitScreen({ navigation, route }) {
             ))}
           </ScrollView>
 
-          {/* Color */}
           <Text style={s.label}>Color</Text>
           <View style={s.colorRow}>
             {COLORS.map(c => (
@@ -157,7 +223,6 @@ export default function AddHabitScreen({ navigation, route }) {
             ))}
           </View>
 
-          {/* Tipo */}
           <Text style={s.label}>Tipo de hábito</Text>
           <View style={s.typeRow}>
             {TYPES.map(t => (
@@ -173,7 +238,6 @@ export default function AddHabitScreen({ navigation, route }) {
             ))}
           </View>
 
-          {/* Objetivo (solo contador) */}
           {type === 'counter' && (
             <>
               <Text style={s.label}>Objetivo diario</Text>
@@ -197,7 +261,6 @@ export default function AddHabitScreen({ navigation, route }) {
             </>
           )}
 
-          {/* Recordatorio */}
           <View style={s.reminderCard}>
             <View style={s.reminderTop}>
               <View style={s.reminderLeft}>
@@ -272,8 +335,15 @@ const s = StyleSheet.create({
   previewType:      { color: colors.textMuted, fontSize: 13 },
 
   label:            { color: colors.textMuted, fontSize: 12, fontWeight: '500', marginBottom: 8, marginTop: 18, letterSpacing: 0.3 },
+  hint:             { color: colors.textMuted, fontSize: 11, marginTop: 6 },
 
   input:            { backgroundColor: colors.surfaceContainer, color: colors.text, borderRadius: 14, padding: 14, fontSize: 15 },
+  textArea:         { height: 80, textAlignVertical: 'top' },
+
+  subHabitInputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  addSubBtn:        { width: 48, height: 48, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
+  subHabitChip:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: colors.surfaceContainer, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: 6 },
+  subHabitChipText: { color: colors.text, fontSize: 13 },
 
   emojiScroll:      { marginBottom: 4 },
   emojiBtn:         { width: 46, height: 46, borderRadius: 14, backgroundColor: colors.surfaceContainer, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
@@ -297,4 +367,4 @@ const s = StyleSheet.create({
   reminderSub:      { color: colors.textMuted, fontSize: 11, marginTop: 1 },
   timeBtn:          { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, backgroundColor: colors.surfaceContainerHigh, borderRadius: 12, padding: 12, borderWidth: 1 },
   timeBtnText:      { flex: 1, fontSize: 16, fontWeight: '600' },
-});   
+});

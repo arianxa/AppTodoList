@@ -1,14 +1,16 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  View, Text, TouchableOpacity, StyleSheet, Modal, ScrollView, TextInput, Switch,
+  View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput, Switch,
+  Keyboard, TouchableWithoutFeedback, Pressable,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFinanceContext } from '../context/FinanceContext';
 import { colors } from '../theme/colors';
 import { useSettings } from '../context/SettingsContext';
 import { getText } from '../utils/i18n';
+import { useKeyboardOffset, useKeyboardVisible } from '../hooks/useKeyboardOffset';
 import { TX_CATEGORIES, GOAL_EMOJIS, currentMonth, txMonth, fmtMoney, parseAmount, getAllCategories } from '../components/finance/financeUtils';
 import FinanceTab from '../components/finance/FinanceTab';
 import DeudasMetasTab from '../components/finance/DeudasMetasTab';
@@ -30,6 +32,10 @@ function TxModal({ visible, onClose, editing, selectedMonth, presetCategory }) {
   const { addTransaction, editTransaction, transactions, budgets } = useFinanceContext();
   const { settings } = useSettings();
   const t = (key) => getText(key, settings.language);
+  const insets = useSafeAreaInsets();
+  const kbHeightFallback = useKeyboardOffset();
+  const extraBottomSpace = Math.max(insets.bottom, kbHeightFallback);
+  const isKeyboardVisible = useKeyboardVisible();
 
   const [type, setType]         = useState('gasto');
   const [amount, setAmount]     = useState('');
@@ -88,10 +94,24 @@ function TxModal({ visible, onClose, editing, selectedMonth, presetCategory }) {
   const overBy = budgetForCategory ? wouldBeSpent - budgetForCategory.limit : 0;
   const remainingInCategory = budgetForCategory ? Math.max(0, budgetForCategory.limit - spentInCategory) : 0;
 
+  if (!visible) return null;
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
-      <View style={m.overlay}>
-        <View style={m.sheet}>
+    <View style={m.fakeModalOverlay} pointerEvents="box-none">
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <View style={StyleSheet.absoluteFill} />
+      </TouchableWithoutFeedback>
+
+      <View style={m.sheetContainer} pointerEvents="box-none">
+        <Pressable
+          style={[
+            m.sheet,
+            isKeyboardVisible
+              ? { paddingBottom: 20, marginBottom: Math.max(20, extraBottomSpace) }
+              : { paddingBottom: Math.max(40, insets.bottom + 20) },
+          ]}
+          onPress={(e) => e.stopPropagation()}
+        >
           <View style={m.topBar}>
             <TouchableOpacity onPress={handleClose}><Text style={m.cancel}>{t('cancel')}</Text></TouchableOpacity>
             <Text style={m.topTitle}>{editing ? t('editTransaction') : t('newTransaction')}</Text>
@@ -100,68 +120,70 @@ function TxModal({ visible, onClose, editing, selectedMonth, presetCategory }) {
             </TouchableOpacity>
           </View>
 
-          <View style={m.typeRow}>
-            {[['gasto','↓ Gasto'], ['ingreso','↑ Ingreso']].map(([tp, label]) => (
-              <TouchableOpacity key={tp} style={[m.typeBtn, type === tp && (tp === 'gasto' ? m.typeBtnGasto : m.typeBtnIngreso)]} onPress={() => { setType(tp); setCategory(tp === 'ingreso' ? 'ingresos' : 'otro'); }}>
-                <Text style={[m.typeBtnText, type === tp && { color: '#fff' }]}>{label}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <Text style={m.label}>Cantidad (€)</Text>
-          <TextInput style={m.input} value={amount} onChangeText={setAmount} placeholder="0,00" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" autoFocus={!editing} />
-
-          <Text style={m.label}>Concepto</Text>
-          <TextInput style={m.input} value={concept} onChangeText={setConcept} placeholder="Ej: Compra semanal" placeholderTextColor={colors.textMuted} maxLength={50} />
-
-       {type === 'gasto' && (
-  <CategoryPicker
-    selected={category}
-    onSelect={setCategory}
-    excludeIngresos={true}
-  />
-)}
-
-          {type === 'gasto' && budgetForCategory && (
-            <View style={m.budgetHint}>
-              <Text style={m.budgetHintText}>
-                Disponible en esta categoría: {fmtMoney(remainingInCategory)} de {fmtMoney(budgetForCategory.limit)}
-              </Text>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <View style={m.typeRow}>
+              {[['gasto','↓ Gasto'], ['ingreso','↑ Ingreso']].map(([tp, label]) => (
+                <TouchableOpacity key={tp} style={[m.typeBtn, type === tp && (tp === 'gasto' ? m.typeBtnGasto : m.typeBtnIngreso)]} onPress={() => { setType(tp); setCategory(tp === 'ingreso' ? 'ingresos' : 'otro'); }}>
+                  <Text style={[m.typeBtnText, type === tp && { color: '#fff' }]}>{label}</Text>
+                </TouchableOpacity>
+              ))}
             </View>
-          )}
 
-          {type === 'gasto' && (
-            budgetForCategory ? (
-              <View style={[m.budgetHint, overBy > 0 && m.budgetHintOver]}>
-                <Text style={[m.budgetHintText, overBy > 0 && m.budgetHintTextOver]}>
-                  {overBy > 0
-                    ? `⚠️ Te pasarías por ${fmtMoney(overBy)}`
-                    : `Llevas ${fmtMoney(wouldBeSpent)} de ${fmtMoney(budgetForCategory.limit)}`}
+            <Text style={m.label}>Cantidad (€)</Text>
+            <TextInput style={m.input} value={amount} onChangeText={setAmount} placeholder="0,00" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" autoFocus={!editing} />
+
+            <Text style={m.label}>Concepto</Text>
+            <TextInput style={m.input} value={concept} onChangeText={setConcept} placeholder="Ej: Compra semanal" placeholderTextColor={colors.textMuted} maxLength={50} />
+
+         {type === 'gasto' && (
+    <CategoryPicker
+      selected={category}
+      onSelect={setCategory}
+      excludeIngresos={true}
+    />
+  )}
+
+            {type === 'gasto' && budgetForCategory && (
+              <View style={m.budgetHint}>
+                <Text style={m.budgetHintText}>
+                  Disponible en esta categoría: {fmtMoney(remainingInCategory)} de {fmtMoney(budgetForCategory.limit)}
                 </Text>
               </View>
-            ) : (
-              <View style={m.budgetHint}>
-                <Text style={m.budgetHintText}>Sin presupuesto para esta categoría</Text>
-              </View>
-            )
-          )}
-<TouchableOpacity style={m.recurringRow} onPress={() => setRecurring(!recurring)} activeOpacity={0.7}>
-  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-    <Ionicons name="repeat" size={18} color={recurring ? colors.primary : colors.textMuted} />
-    <Text style={[m.recurringText, recurring && { color: colors.primary, fontWeight: '600' }]}>
-      Repetir cada mes
-    </Text>
-  </View>
-  <Switch
-    value={recurring}
-    onValueChange={setRecurring}
-    trackColor={{ false: colors.surfaceContainerHigh, true: colors.primaryFixed }}
-    thumbColor={recurring ? colors.primary : '#fff'}
-  />
-</TouchableOpacity>
-        </View>
+            )}
+
+            {type === 'gasto' && (
+              budgetForCategory ? (
+                <View style={[m.budgetHint, overBy > 0 && m.budgetHintOver]}>
+                  <Text style={[m.budgetHintText, overBy > 0 && m.budgetHintTextOver]}>
+                    {overBy > 0
+                      ? `⚠️ Te pasarías por ${fmtMoney(overBy)}`
+                      : `Llevas ${fmtMoney(wouldBeSpent)} de ${fmtMoney(budgetForCategory.limit)}`}
+                  </Text>
+                </View>
+              ) : (
+                <View style={m.budgetHint}>
+                  <Text style={m.budgetHintText}>Sin presupuesto para esta categoría</Text>
+                </View>
+              )
+            )}
+  <TouchableOpacity style={m.recurringRow} onPress={() => setRecurring(!recurring)} activeOpacity={0.7}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <Ionicons name="repeat" size={18} color={recurring ? colors.primary : colors.textMuted} />
+      <Text style={[m.recurringText, recurring && { color: colors.primary, fontWeight: '600' }]}>
+        Repetir cada mes
+      </Text>
+    </View>
+    <Switch
+      value={recurring}
+      onValueChange={setRecurring}
+      trackColor={{ false: colors.surfaceContainerHigh, true: colors.primaryFixed }}
+      thumbColor={recurring ? colors.primary : '#fff'}
+    />
+  </TouchableOpacity>
+          </ScrollView>
+        </Pressable>
       </View>
-    </Modal>
+    </View>
   );
 }
 
@@ -169,6 +191,10 @@ function BudgetModal({ visible, onClose, editing, monthIncome, presetCategory })
   const { addBudget, editBudget, budgets } = useFinanceContext();
   const { settings } = useSettings();
   const t = (key) => getText(key, settings.language);
+  const insets = useSafeAreaInsets();
+  const kbHeightFallback = useKeyboardOffset();
+  const extraBottomSpace = Math.max(insets.bottom, kbHeightFallback);
+  const isKeyboardVisible = useKeyboardVisible();
   const [category, setCategory] = useState('alimentacion');
   const [limit, setLimit]       = useState('');
 
@@ -201,62 +227,78 @@ function BudgetModal({ visible, onClose, editing, monthIncome, presetCategory })
   const allCats = getAllCategories([]); // solo necesitamos emoji/label, no hace falta el picker completo aquí
   const fixedCatInfo = allCats.find(c => c.id === category);
 
+  if (!visible) return null;
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={m.overlay}>
-        <View style={m.sheet}>
+    <View style={m.fakeModalOverlay} pointerEvents="box-none">
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <View style={StyleSheet.absoluteFill} />
+      </TouchableWithoutFeedback>
+
+      <View style={m.sheetContainer} pointerEvents="box-none">
+        <Pressable
+          style={[
+            m.sheet,
+            isKeyboardVisible
+              ? { paddingBottom: 20, marginBottom: Math.max(20, extraBottomSpace) }
+              : { paddingBottom: Math.max(40, insets.bottom + 20) },
+          ]}
+          onPress={(e) => e.stopPropagation()}
+        >
           <View style={m.topBar}>
             <TouchableOpacity onPress={onClose}><Text style={m.cancel}>{t('cancel')}</Text></TouchableOpacity>
             <Text style={m.topTitle}>{editing ? t('editBudget') : t('newBudget')}</Text>
             <TouchableOpacity onPress={handleSave} disabled={!isValid}><Text style={[m.save, !isValid && m.saveDisabled]}>{t('save')}</Text></TouchableOpacity>
           </View>
 
-          {monthIncome > 0 && (
-            <View style={m.availableBox}>
-              <Text style={m.availableLbl}>{t('availableToDistribute')}</Text>
-              <Text style={[m.availableVal, { color: remainingAfterThis >= 0 ? colors.primary : '#BA1A1A' }]}>
-                {fmtMoney(remainingAfterThis)}
-              </Text>
-              <Text style={m.availableSub}>
-                {t('alreadyBudgeted')}: {fmtMoney(otherBudgetsTotal)} de {fmtMoney(monthIncome)}
-              </Text>
-            </View>
-          )}
-
-          {editing ? (
-            // Editando: categoría fija, no se puede cambiar
-            <View style={m.lockedCategoryRow}>
-              <Text style={m.label}>Categoría</Text>
-              <View style={m.lockedCategoryChip}>
-                <Text style={{ fontSize: 14 }}>{fixedCatInfo?.emoji}</Text>
-                <Text style={m.lockedCategoryText}>{fixedCatInfo?.label}</Text>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            {monthIncome > 0 && (
+              <View style={m.availableBox}>
+                <Text style={m.availableLbl}>{t('availableToDistribute')}</Text>
+                <Text style={[m.availableVal, { color: remainingAfterThis >= 0 ? colors.primary : '#BA1A1A' }]}>
+                  {fmtMoney(remainingAfterThis)}
+                </Text>
+                <Text style={m.availableSub}>
+                  {t('alreadyBudgeted')}: {fmtMoney(otherBudgetsTotal)} de {fmtMoney(monthIncome)}
+                </Text>
               </View>
-              <Text style={m.lockedCategoryHint}>La categoría no se puede cambiar al editar. Si quieres presupuestar otra, crea un presupuesto nuevo.</Text>
-            </View>
-          ) : (
-            // Creando: se puede elegir categoría, pero el picker ya no ofrece las que ya tienen presupuesto
-            <>
-              <CategoryPicker
-                selected={category}
-                onSelect={setCategory}
-                excludeIngresos={true}
-                excludeIds={budgets.map(b => b.category)}
-              />
-              {isDuplicate && (
-                <View style={m.budgetHintOver}>
-                  <Text style={m.budgetHintTextOver}>
-                    ⚠️ {fixedCatInfo?.label} ya tiene un presupuesto. Edítalo desde su categoría en vez de crear uno nuevo.
-                  </Text>
-                </View>
-              )}
-            </>
-          )}
+            )}
 
-          <Text style={m.label}>Límite mensual (€)</Text>
-          <TextInput style={m.input} value={limit} onChangeText={setLimit} placeholder="200" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" autoFocus={!!editing} />
-        </View>
+            {editing ? (
+              // Editando: categoría fija, no se puede cambiar
+              <View style={m.lockedCategoryRow}>
+                <Text style={m.label}>Categoría</Text>
+                <View style={m.lockedCategoryChip}>
+                  <Text style={{ fontSize: 14 }}>{fixedCatInfo?.emoji}</Text>
+                  <Text style={m.lockedCategoryText}>{fixedCatInfo?.label}</Text>
+                </View>
+                <Text style={m.lockedCategoryHint}>La categoría no se puede cambiar al editar. Si quieres presupuestar otra, crea un presupuesto nuevo.</Text>
+              </View>
+            ) : (
+              // Creando: se puede elegir categoría, pero el picker ya no ofrece las que ya tienen presupuesto
+              <>
+                <CategoryPicker
+                  selected={category}
+                  onSelect={setCategory}
+                  excludeIngresos={true}
+                  excludeIds={budgets.map(b => b.category)}
+                />
+                {isDuplicate && (
+                  <View style={m.budgetHintOver}>
+                    <Text style={m.budgetHintTextOver}>
+                      ⚠️ {fixedCatInfo?.label} ya tiene un presupuesto. Edítalo desde su categoría en vez de crear uno nuevo.
+                    </Text>
+                  </View>
+                )}
+              </>
+            )}
+
+            <Text style={m.label}>Límite mensual (€)</Text>
+            <TextInput style={m.input} value={limit} onChangeText={setLimit} placeholder="200" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" autoFocus={!!editing} />
+          </ScrollView>
+        </Pressable>
       </View>
-    </Modal>
+    </View>
   );
 }
 
@@ -264,15 +306,19 @@ function DebtModal({ visible, onClose, editing }) {
   const { addDebt, editDebt } = useFinanceContext();
   const { settings } = useSettings();
   const t = (key) => getText(key, settings.language);
+  const insets = useSafeAreaInsets();
+  const kbHeightFallback = useKeyboardOffset();
+  const extraBottomSpace = Math.max(insets.bottom, kbHeightFallback);
+  const isKeyboardVisible = useKeyboardVisible();
   const [name, setName]     = useState('');
   const [amount, setAmount] = useState('');
   const [note, setNote]     = useState('');
 
   useEffect(() => {
-    if (visible) { 
-      setName(editing?.name ?? ''); 
-      setAmount(editing?.amount?.toString() ?? ''); 
-      setNote(editing?.note ?? ''); 
+    if (visible) {
+      setName(editing?.name ?? '');
+      setAmount(editing?.amount?.toString() ?? '');
+      setNote(editing?.note ?? '');
     }
   }, [visible, editing]);
 
@@ -286,24 +332,40 @@ function DebtModal({ visible, onClose, editing }) {
     onClose();
   };
 
+  if (!visible) return null;
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={m.overlay}>
-        <View style={m.sheet}>
+    <View style={m.fakeModalOverlay} pointerEvents="box-none">
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <View style={StyleSheet.absoluteFill} />
+      </TouchableWithoutFeedback>
+
+      <View style={m.sheetContainer} pointerEvents="box-none">
+        <Pressable
+          style={[
+            m.sheet,
+            isKeyboardVisible
+              ? { paddingBottom: 20, marginBottom: Math.max(20, extraBottomSpace) }
+              : { paddingBottom: Math.max(40, insets.bottom + 20) },
+          ]}
+          onPress={(e) => e.stopPropagation()}
+        >
           <View style={m.topBar}>
             <TouchableOpacity onPress={onClose}><Text style={m.cancel}>{t('cancel')}</Text></TouchableOpacity>
             <Text style={m.topTitle}>{editing ? t('editDebt') : t('newDebt')}</Text>
             <TouchableOpacity onPress={handleSave} disabled={!isValid}><Text style={[m.save, !isValid && m.saveDisabled]}>{t('save')}</Text></TouchableOpacity>
           </View>
-          <Text style={m.label}>Descripción</Text>
-          <TextInput style={m.input} value={name} onChangeText={setName} placeholder="Ej: Le debo a Ana" placeholderTextColor={colors.textMuted} maxLength={50} />
-          <Text style={m.label}>Cantidad (€)</Text>
-          <TextInput style={m.input} value={amount} onChangeText={setAmount} placeholder="0,00" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" />
-          <Text style={m.label}>Nota (opcional)</Text>
-          <TextInput style={m.input} value={note} onChangeText={setNote} placeholder="Ej: Desde marzo 2026" placeholderTextColor={colors.textMuted} maxLength={80} />
-        </View>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <Text style={m.label}>Descripción</Text>
+            <TextInput style={m.input} value={name} onChangeText={setName} placeholder="Ej: Le debo a Ana" placeholderTextColor={colors.textMuted} maxLength={50} />
+            <Text style={m.label}>Cantidad (€)</Text>
+            <TextInput style={m.input} value={amount} onChangeText={setAmount} placeholder="0,00" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" />
+            <Text style={m.label}>Nota (opcional)</Text>
+            <TextInput style={m.input} value={note} onChangeText={setNote} placeholder="Ej: Desde marzo 2026" placeholderTextColor={colors.textMuted} maxLength={80} />
+          </ScrollView>
+        </Pressable>
       </View>
-    </Modal>
+    </View>
   );
 }
 
@@ -311,6 +373,10 @@ function QuickExpenseModal({ visible, onClose, category, selectedMonth }) {
   const { addTransaction, transactions, budgets } = useFinanceContext();
   const [amount, setAmount]   = useState('');
   const [concept, setConcept] = useState('');
+  const insets = useSafeAreaInsets();
+  const kbHeightFallback = useKeyboardOffset();
+  const extraBottomSpace = Math.max(insets.bottom, kbHeightFallback);
+  const isKeyboardVisible = useKeyboardVisible();
 
   useEffect(() => {
     if (visible) { setAmount(''); setConcept(''); }
@@ -338,10 +404,24 @@ function QuickExpenseModal({ visible, onClose, category, selectedMonth }) {
     onClose();
   };
 
+  if (!visible) return null;
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={m.overlay}>
-        <View style={m.sheet}>
+    <View style={m.fakeModalOverlay} pointerEvents="box-none">
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <View style={StyleSheet.absoluteFill} />
+      </TouchableWithoutFeedback>
+
+      <View style={m.sheetContainer} pointerEvents="box-none">
+        <Pressable
+          style={[
+            m.sheet,
+            isKeyboardVisible
+              ? { paddingBottom: 20, marginBottom: Math.max(20, extraBottomSpace) }
+              : { paddingBottom: Math.max(40, insets.bottom + 20) },
+          ]}
+          onPress={(e) => e.stopPropagation()}
+        >
           <View style={m.topBar}>
             <TouchableOpacity onPress={onClose}><Text style={m.cancel}>Cancelar</Text></TouchableOpacity>
             <Text style={m.topTitle}>{cat.emoji} {cat.label}</Text>
@@ -350,47 +430,49 @@ function QuickExpenseModal({ visible, onClose, category, selectedMonth }) {
             </TouchableOpacity>
           </View>
 
-          {budgetForCategory && (
-            <View style={m.budgetHint}>
-              <Text style={m.budgetHintText}>
-                Disponible: {fmtMoney(remaining)} de {fmtMoney(budgetForCategory.limit)}
-              </Text>
-            </View>
-          )}
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            {budgetForCategory && (
+              <View style={m.budgetHint}>
+                <Text style={m.budgetHintText}>
+                  Disponible: {fmtMoney(remaining)} de {fmtMoney(budgetForCategory.limit)}
+                </Text>
+              </View>
+            )}
 
-          <Text style={m.label}>Cantidad (€)</Text>
-          <TextInput
-            style={m.input}
-            value={amount}
-            onChangeText={setAmount}
-            placeholder="0,00"
-            placeholderTextColor={colors.textMuted}
-            keyboardType="decimal-pad"
-            autoFocus
-          />
+            <Text style={m.label}>Cantidad (€)</Text>
+            <TextInput
+              style={m.input}
+              value={amount}
+              onChangeText={setAmount}
+              placeholder="0,00"
+              placeholderTextColor={colors.textMuted}
+              keyboardType="decimal-pad"
+              autoFocus
+            />
 
-          <Text style={m.label}>Concepto (opcional)</Text>
-          <TextInput
-            style={m.input}
-            value={concept}
-            onChangeText={setConcept}
-            placeholder={`Ej: Compra en ${cat.label.toLowerCase()}`}
-            placeholderTextColor={colors.textMuted}
-            maxLength={50}
-          />
+            <Text style={m.label}>Concepto (opcional)</Text>
+            <TextInput
+              style={m.input}
+              value={concept}
+              onChangeText={setConcept}
+              placeholder={`Ej: Compra en ${cat.label.toLowerCase()}`}
+              placeholderTextColor={colors.textMuted}
+              maxLength={50}
+            />
 
-          {budgetForCategory && amount.length > 0 && (
-            <View style={[m.budgetHint, overBy > 0 && m.budgetHintOver]}>
-              <Text style={[m.budgetHintText, overBy > 0 && m.budgetHintTextOver]}>
-                {overBy > 0
-                  ? `⚠️ Te pasarías por ${fmtMoney(overBy)}`
-                  : `Quedarían ${fmtMoney(remaining - parsedAmount)} disponibles`}
-              </Text>
-            </View>
-          )}
-        </View>
+            {budgetForCategory && amount.length > 0 && (
+              <View style={[m.budgetHint, overBy > 0 && m.budgetHintOver]}>
+                <Text style={[m.budgetHintText, overBy > 0 && m.budgetHintTextOver]}>
+                  {overBy > 0
+                    ? `⚠️ Te pasarías por ${fmtMoney(overBy)}`
+                    : `Quedarían ${fmtMoney(remaining - parsedAmount)} disponibles`}
+                </Text>
+              </View>
+            )}
+          </ScrollView>
+        </Pressable>
       </View>
-    </Modal>
+    </View>
   );
 }
 
@@ -398,17 +480,21 @@ function GoalModal({ visible, onClose, editing }) {
   const { addGoal, editGoal } = useFinanceContext();
   const { settings } = useSettings();
   const t = (key) => getText(key, settings.language);
+  const insets = useSafeAreaInsets();
+  const kbHeightFallback = useKeyboardOffset();
+  const extraBottomSpace = Math.max(insets.bottom, kbHeightFallback);
+  const isKeyboardVisible = useKeyboardVisible();
   const [name, setName]     = useState('');
   const [target, setTarget] = useState('');
   const [saved, setSaved]   = useState('');
   const [emoji, setEmoji]   = useState('🎯');
 
   useEffect(() => {
-    if (visible) { 
-      setName(editing?.name ?? ''); 
-      setTarget(editing?.target?.toString() ?? ''); 
-      setSaved(editing?.saved?.toString() ?? '0'); 
-      setEmoji(editing?.emoji ?? '🎯'); 
+    if (visible) {
+      setName(editing?.name ?? '');
+      setTarget(editing?.target?.toString() ?? '');
+      setSaved(editing?.saved?.toString() ?? '0');
+      setEmoji(editing?.emoji ?? '🎯');
     }
   }, [visible, editing]);
 
@@ -422,34 +508,50 @@ function GoalModal({ visible, onClose, editing }) {
     onClose();
   };
 
+  if (!visible) return null;
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={m.overlay}>
-        <View style={m.sheet}>
+    <View style={m.fakeModalOverlay} pointerEvents="box-none">
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <View style={StyleSheet.absoluteFill} />
+      </TouchableWithoutFeedback>
+
+      <View style={m.sheetContainer} pointerEvents="box-none">
+        <Pressable
+          style={[
+            m.sheet,
+            isKeyboardVisible
+              ? { paddingBottom: 20, marginBottom: Math.max(20, extraBottomSpace) }
+              : { paddingBottom: Math.max(40, insets.bottom + 20) },
+          ]}
+          onPress={(e) => e.stopPropagation()}
+        >
           <View style={m.topBar}>
             <TouchableOpacity onPress={onClose}><Text style={m.cancel}>{t('cancel')}</Text></TouchableOpacity>
             <Text style={m.topTitle}>{editing ? t('editGoal') : t('newGoal')}</Text>
             <TouchableOpacity onPress={handleSave} disabled={!isValid}><Text style={[m.save, !isValid && m.saveDisabled]}>{t('save')}</Text></TouchableOpacity>
           </View>
-          <Text style={m.label}>Emoji</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {GOAL_EMOJIS.map(e => (
-                <TouchableOpacity key={e} style={[m.emojiBtn, emoji === e && m.emojiBtnActive]} onPress={() => setEmoji(e)}>
-                  <Text style={{ fontSize: 22 }}>{e}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <Text style={m.label}>Emoji</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {GOAL_EMOJIS.map(e => (
+                  <TouchableOpacity key={e} style={[m.emojiBtn, emoji === e && m.emojiBtnActive]} onPress={() => setEmoji(e)}>
+                    <Text style={{ fontSize: 22 }}>{e}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </ScrollView>
+            <Text style={m.label}>Nombre del objetivo</Text>
+            <TextInput style={m.input} value={name} onChangeText={setName} placeholder="Ej: Viaje a Japón" placeholderTextColor={colors.textMuted} maxLength={50} />
+            <Text style={m.label}>Meta (€)</Text>
+            <TextInput style={m.input} value={target} onChangeText={setTarget} placeholder="3000" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" />
+            <Text style={m.label}>Ya ahorrado (€)</Text>
+            <TextInput style={m.input} value={saved} onChangeText={setSaved} placeholder="0" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" />
           </ScrollView>
-          <Text style={m.label}>Nombre del objetivo</Text>
-          <TextInput style={m.input} value={name} onChangeText={setName} placeholder="Ej: Viaje a Japón" placeholderTextColor={colors.textMuted} maxLength={50} />
-          <Text style={m.label}>Meta (€)</Text>
-          <TextInput style={m.input} value={target} onChangeText={setTarget} placeholder="3000" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" />
-          <Text style={m.label}>Ya ahorrado (€)</Text>
-          <TextInput style={m.input} value={saved} onChangeText={setSaved} placeholder="0" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" />
-        </View>
+        </Pressable>
       </View>
-    </Modal>
+    </View>
   );
 }
 
@@ -590,8 +692,25 @@ const m = StyleSheet.create({
   budgetHintOver:     { backgroundColor: '#FBECEC', borderRadius: 10, padding: 10, marginBottom: 8 },
   budgetHintText:     { fontSize: 12, color: colors.textMuted, textAlign: 'center' },
   budgetHintTextOver: { color: '#BA1A1A', fontWeight: '600', fontSize: 12, textAlign: 'center' },
-  overlay:        { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
-  sheet:          { backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, paddingBottom: 40 },
+  // Sustituye a <Modal> nativo en los formularios con teclado: en Android,
+  // <Modal> abre una ventana Dialog aparte que no gestiona bien el teclado.
+  // Al ser una vista normal (position: absolute) en vez de una ventana
+  // aparte, vive en la misma ventana que el resto de la pantalla.
+  // Tampoco se usa KeyboardAvoidingView: con edgeToEdgeEnabled (app.json) la
+  // ventana ya no se redimensiona ni se desplaza sola al aparecer el
+  // teclado, así que compensamos a mano con useKeyboardOffset (marginBottom
+  // en la hoja) en vez de depender de un comportamiento del SO que aquí no
+  // se dispara de forma fiable.
+  fakeModalOverlay: {
+    position: 'absolute',
+    top: 0, left: 0, right: 0, bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end',
+    zIndex: 999,
+    elevation: 999,
+  },
+  sheetContainer: { flex: 1, justifyContent: 'flex-end' },
+  sheet:          { backgroundColor: colors.background, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '85%' },
   topBar:         { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
   cancel:         { color: colors.textMuted, fontSize: 15 },
   topTitle:       { color: colors.text, fontSize: 16, fontWeight: '600' },

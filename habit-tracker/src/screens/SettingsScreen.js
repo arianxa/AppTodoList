@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSettings } from '../context/SettingsContext';
+import { useAuth } from '../context/AuthContext';
 import { colors as staticColors } from '../theme/colors';
 
 const APP_VERSION = '0.1.0';
@@ -14,10 +15,12 @@ const APP_VERSION = '0.1.0';
 export default function SettingsScreen() {
   const navigation = useNavigation();
   const { settings, colors, updateSetting, clearAllData } = useSettings();
+  const { profile, signOut, deleteAccount } = useAuth();
   const c = colors ?? staticColors;
 
   const [nameModal, setNameModal] = useState(false);
   const [nameInput, setNameInput] = useState(settings.userName);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const handleSaveName = async () => {
     if (nameInput.trim().length > 0) {
@@ -44,6 +47,71 @@ export default function SettingsScreen() {
     );
   };
 
+  // Cerrar sesión: no borra nada, solo vuelve a la pantalla de login/registro.
+  const handleSignOut = () => {
+    Alert.alert(
+      'Cerrar sesión',
+      '¿Seguro que quieres cerrar sesión?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Cerrar sesión',
+          style: 'destructive',
+          onPress: async () => {
+            await signOut();
+            // Volvemos a Onboarding explícitamente (ahí puede iniciar sesión
+            // de nuevo). No dependemos de "hasCompletedOnboarding" porque
+            // ese flag local sigue en true tras cerrar sesión.
+            navigation.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
+          },
+        },
+      ]
+    );
+  };
+
+  // Eliminar cuenta: doble confirmación porque es destructivo e irreversible
+  // para los datos guardados en la nube (el nombre/correo del perfil).
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Eliminar cuenta',
+      'Se borrarán los datos de tu cuenta guardados en la nube (nombre y correo). Esta acción no se puede deshacer.\n\n¿Quieres continuar?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Continuar',
+          style: 'destructive',
+          onPress: () => confirmDeleteAccountFinal(),
+        },
+      ]
+    );
+  };
+
+  const confirmDeleteAccountFinal = () => {
+    Alert.alert(
+      '¿Estás completamente segura?',
+      'Última confirmación: se eliminará tu perfil de la nube y también se borrarán los datos guardados en este dispositivo (hábitos, tareas, libros, finanzas).',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Sí, eliminar mi cuenta',
+          style: 'destructive',
+          onPress: async () => {
+            setIsDeleting(true);
+            const { error } = await deleteAccount();
+            if (error) {
+              setIsDeleting(false);
+              Alert.alert('Error', 'No se pudo eliminar la cuenta. Inténtalo de nuevo.');
+              return;
+            }
+            await clearAllData();
+            setIsDeleting(false);
+            navigation.reset({ index: 0, routes: [{ name: 'Onboarding' }] });
+          },
+        },
+      ]
+    );
+  };
+
   const styles = makeStyles(c);
 
   const Section = ({ title, children }) => (
@@ -53,7 +121,7 @@ export default function SettingsScreen() {
     </View>
   );
 
-  const Row = ({ icon, label, value, onPress, right, last }) => (
+  const Row = ({ icon, label, value, onPress, right, last, danger }) => (
     <TouchableOpacity
       style={[styles.row, last && styles.rowLast]}
       onPress={onPress}
@@ -61,15 +129,15 @@ export default function SettingsScreen() {
       activeOpacity={onPress ? 0.7 : 1}
     >
       <View style={styles.rowLeft}>
-        <View style={styles.rowIcon}>
-          <Ionicons name={icon} size={18} color={c.primary} />
+        <View style={[styles.rowIcon, danger && { backgroundColor: c.errorContainer }]}>
+          <Ionicons name={icon} size={18} color={danger ? c.error : c.primary} />
         </View>
-        <Text style={styles.rowLabel}>{label}</Text>
+        <Text style={[styles.rowLabel, danger && { color: c.error }]}>{label}</Text>
       </View>
       <View style={styles.rowRight}>
         {value ? <Text style={styles.rowValue}>{value}</Text> : null}
         {right ?? null}
-        {onPress && !right ? <Ionicons name="chevron-forward" size={16} color={c.outline} /> : null}
+        {onPress && !right ? <Ionicons name="chevron-forward" size={16} color={danger ? c.error : c.outline} /> : null}
       </View>
     </TouchableOpacity>
   );
@@ -82,7 +150,11 @@ export default function SettingsScreen() {
 
         {/* Header */}
         <View style={styles.header}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+            <Ionicons name="chevron-back" size={22} color={c.text} />
+          </TouchableOpacity>
           <Text style={styles.title}>Ajustes</Text>
+          <View style={styles.headerSpacer} />
         </View>
 
         {/* Perfil */}
@@ -92,7 +164,9 @@ export default function SettingsScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.profileName}>{settings.userName}</Text>
-            <Text style={styles.profileSub}>Sentir · v{APP_VERSION}</Text>
+            <Text style={styles.profileSub}>
+              {profile?.email ? profile.email : `Sentir · v${APP_VERSION}`}
+            </Text>
           </View>
           <TouchableOpacity
             style={styles.editBtn}
@@ -167,14 +241,41 @@ export default function SettingsScreen() {
           />
         </Section>
 
-        {/* Datos */}
+        {/* Cuenta */}
+        <Section title="Cuenta">
+          <Row
+            icon="log-out-outline"
+            label="Cerrar sesión"
+            onPress={handleSignOut}
+          />
+          <Divider />
+          <Row
+            icon="trash-outline"
+            label={isDeleting ? 'Eliminando...' : 'Eliminar cuenta'}
+            onPress={isDeleting ? undefined : handleDeleteAccount}
+            danger
+            last
+          />
+        </Section>
+
+        {/* Soporte */}
+        <Section title="Soporte">
+          <Row
+            icon="mail-outline"
+            label="Contactar / Ayuda"
+            onPress={() => navigation.navigate('Contact')}
+            last
+          />
+        </Section>
+
+        {/* Datos locales */}
         <Section title="Datos">
           <TouchableOpacity style={[styles.row, styles.rowLast, styles.rowDanger]} onPress={handleClearData}>
             <View style={styles.rowLeft}>
               <View style={[styles.rowIcon, { backgroundColor: c.errorContainer }]}>
                 <Ionicons name="trash-outline" size={18} color={c.error} />
               </View>
-              <Text style={[styles.rowLabel, { color: c.error }]}>Borrar todos los datos</Text>
+              <Text style={[styles.rowLabel, { color: c.error }]}>Borrar todos los datos de este dispositivo</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={c.error} />
           </TouchableOpacity>
@@ -221,8 +322,10 @@ export default function SettingsScreen() {
 
 const makeStyles = (c) => StyleSheet.create({
   container:      { flex: 1 },
-  header:         { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 16 },
+  header:         { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
+  backBtn:        { width: 36, height: 36, borderRadius: 18, backgroundColor: c.surfaceContainer, alignItems: 'center', justifyContent: 'center' },
   title:          { fontSize: 26, fontWeight: 'bold', color: c.text },
+  headerSpacer:   { width: 36, height: 36 },
 
   profileCard:    { flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: 16, marginBottom: 20, backgroundColor: c.primaryFixed, borderRadius: 20, padding: 16 },
   avatar:         { width: 52, height: 52, borderRadius: 26, backgroundColor: c.surfaceContainerLowest, alignItems: 'center', justifyContent: 'center' },

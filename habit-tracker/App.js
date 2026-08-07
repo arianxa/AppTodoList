@@ -6,10 +6,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSettings, SettingsProvider } from "./src/context/SettingsContext";
+import { AuthProvider }     from "./src/context/AuthContext";
 import { HabitsProvider }   from "./src/context/HabitsContext";
 import { TasksProvider }    from "./src/context/TasksContext";
 import { BooksProvider }    from "./src/context/BooksContext";
 import { FinanceProvider }  from "./src/context/FinanceContext";
+import { CategoryPickerModalProvider } from "./src/context/CategoryPickerModalContext";
+import CategoryManagerModal from "./src/components/finance/CategoryManagerModal";
 
 import HomeScreen     from "./src/screens/HomeScreen";
 import StatsScreen    from "./src/screens/StatsScreen";
@@ -21,6 +24,7 @@ import BooksScreen    from "./src/screens/BooksScreen";
 import FinanceScreen  from "./src/screens/FinanceScreen";
 import HabitsScreen  from "./src/screens/HabitsScreen";
 import OnboardingScreen from "./src/screens/OnboardingScreen";
+import ContactScreen from "./src/screens/ContactScreen";
 
 
 import { colors } from "./src/theme/colors";
@@ -96,11 +100,6 @@ function TabNavigator() {
       <Tab.Screen name="Tareas"     component={TasksScreen} />
       <Tab.Screen name="Biblioteca" component={BooksScreen} />
       <Tab.Screen name="Finanzas"   component={FinanceScreen} />
-      {/* <Tab.Screen
-  name="Settings"
-  component={SettingsScreen}
-  options={{ tabBarItemStyle: { display: 'none' } }}
-/> */}
 <Tab.Screen
   name="Stats"
   component={StatsScreen}
@@ -132,6 +131,7 @@ function AppNavigator() {
         <Stack.Screen name="Books" component={BooksScreen} />
         <Stack.Screen name="Settings" component={SettingsScreen} />
         <Stack.Screen name="Stats" component={StatsScreen} />
+        <Stack.Screen name="Contact" component={ContactScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );
@@ -139,16 +139,26 @@ function AppNavigator() {
 
 export default function App() {
   return (
-    <SettingsProvider>
-      <HabitsProvider>
-        <TasksProvider>
-          <BooksProvider>
-            <FinanceProvider>
-              <AppNavigator />
-            </FinanceProvider>
-          </BooksProvider>
-        </TasksProvider>
-      </HabitsProvider>
-    </SettingsProvider>
+    <AuthProvider>
+      <SettingsProvider>
+        <HabitsProvider>
+          <TasksProvider>
+            <BooksProvider>
+              <FinanceProvider>
+                {/* CategoryPickerModalProvider + CategoryManagerModal van
+                    aquí dentro: necesitan useFinanceContext, pero por fuera
+                    de AppNavigator para no depender de qué pantalla esté
+                    activa. El modal se monta UNA vez, siempre, y cualquier
+                    CategoryPicker de cualquier pantalla lo reutiliza. */}
+                <CategoryPickerModalProvider>
+                  <AppNavigator />
+                  <CategoryManagerModal />
+                </CategoryPickerModalProvider>
+              </FinanceProvider>
+            </BooksProvider>
+          </TasksProvider>
+        </HabitsProvider>
+      </SettingsProvider>
+    </AuthProvider>
   );
 }

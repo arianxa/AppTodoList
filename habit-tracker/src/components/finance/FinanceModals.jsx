@@ -3,10 +3,12 @@ import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   Modal, TextInput, KeyboardAvoidingView, Platform, Pressable, Keyboard, TouchableWithoutFeedback,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
 import { fmtMoney, parseAmount } from './financeUtils';
 import CategoryPicker from './CategoryPicker';
+import { useKeyboardOffset, useKeyboardVisible } from '../../hooks/useKeyboardOffset';
 
 // ── 1. Modales de Confirmación / Alerta (Centro de la pantalla) ──────────
 
@@ -132,8 +134,12 @@ function CategoryIcon({ cat, size = 16, color = colors.text }) {
 // ── 2. Modales de Formulario / Edición (Bottom Sheets) ────────────────────
 
 export function AddEditBudgetModal({ visible, budget, available, excludeIds = [], onClose, onSave }) {
+  const insets = useSafeAreaInsets();
   const [selectedCatId, setSelectedCatId] = useState('');
   const [limitInput, setLimitInput] = useState('');
+  // Mientras el CategoryPicker interno está abierto, ocultamos DE VERDAD
+  // (visible=false) el <Modal> exterior en vez de solo taparlo con opacity,
+  // para que nunca haya dos <Modal> nativos presentados a la vez.
   const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
 
   React.useEffect(() => {
@@ -170,15 +176,14 @@ export function AddEditBudgetModal({ visible, budget, available, excludeIds = []
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible && !isCategoryPickerOpen} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView 
         behavior={Platform.OS === 'ios' ? 'padding' : undefined} 
-        style={[m.sheetOverlay, isCategoryPickerOpen && { opacity: 0 }]}
-        pointerEvents={isCategoryPickerOpen ? 'none' : 'auto'}
+        style={m.sheetOverlay}
       >
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
           <View style={m.sheetContainer}>
-            <Pressable style={m.sheetCard} onPress={(e) => e.stopPropagation()}>
+            <Pressable style={[m.sheetCard, { paddingBottom: Math.max(20, insets.bottom + 12) }]} onPress={(e) => e.stopPropagation()}>
               <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 <View style={m.header}>
                   <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -419,6 +424,7 @@ export function CategoryDetailModal({
 
 // ── Añadir gasto rápido en una categoría ────────────────
 export function QuickExpenseModal({ visible, category, onClose, onSave }) {
+  const insets = useSafeAreaInsets();
   const [amountInput, setAmountInput] = useState('');
   const [conceptInput, setConceptInput] = useState('');
 
@@ -445,7 +451,7 @@ export function QuickExpenseModal({ visible, category, onClose, onSave }) {
       >
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
           <View style={m.sheetContainer}>
-            <Pressable style={m.sheetCard} onPress={(e) => e.stopPropagation()}>
+            <Pressable style={[m.sheetCard, { paddingBottom: Math.max(20, insets.bottom + 12) }]} onPress={(e) => e.stopPropagation()}>
               <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 <View style={m.header}>
                   <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -493,12 +499,31 @@ export function QuickExpenseModal({ visible, category, onClose, onSave }) {
 }
 
 // ── Editar / eliminar una transacción ───────────────────
+// Ya NO usa <Modal> de React Native: en Android, <Modal> abre una ventana
+// Dialog aparte que no coopera bien con el teclado. Al ser una vista
+// superpuesta normal (position: absolute), vive en la misma ventana que el
+// resto de la pantalla.
+// Con edgeToEdgeEnabled (app.json + Expo SDK 54), Android ya no redimensiona
+// ni desplaza sola la ventana al aparecer el teclado, y el módulo Keyboard
+// de RN (keyboardDidShow) deja de reportar un alto fiable (siempre 0) — es
+// un problema conocido de esta combinación. react-native-safe-area-context
+// 5.x sí recibe el alto del teclado a través de los insets del sistema
+// (useSafeAreaInsets().bottom aumenta cuando el teclado está visible), así
+// que usamos ese valor —con el alto de useKeyboardOffset como respaldo para
+// iOS— en vez de depender del módulo Keyboard. El booleano de
+// useKeyboardVisible (basado en el propio evento, no en su alto, que sí se
+// dispara bien) decide CUÁNDO aplicar ese hueco: si se aplicara siempre,
+// insets.bottom (el margen de la barra de navegación en reposo) dejaría un
+// hueco permanente entre la hoja y el borde de la pantalla.
 export function EditExpenseModal({ visible, tx, onClose, onSave, onDelete }) {
+  const insets = useSafeAreaInsets();
+  const kbHeightFallback = useKeyboardOffset();
+  const isKeyboardVisible = useKeyboardVisible();
+  const extraBottomSpace = Math.max(insets.bottom, kbHeightFallback);
   const [editConcept, setEditConcept] = useState('');
   const [editAmount, setEditAmount] = useState('');
   const [editCategory, setEditCategory] = useState('');
   const [deleteExpenseConfirm, setDeleteExpenseConfirm] = useState(false);
-  const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
 
   React.useEffect(() => {
     if (visible && tx) {
@@ -508,11 +533,10 @@ export function EditExpenseModal({ visible, tx, onClose, onSave, onDelete }) {
     }
     if (!visible) {
       setDeleteExpenseConfirm(false);
-      setIsCategoryPickerOpen(false);
     }
   }, [visible, tx]);
 
-  if (!visible) return null; 
+  if (!visible) return null;
 
   const handleSave = () => {
     const parsed = parseAmount(editAmount);
@@ -525,67 +549,76 @@ export function EditExpenseModal({ visible, tx, onClose, onSave, onDelete }) {
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView 
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined} 
-        style={[m.sheetOverlay, isCategoryPickerOpen && { opacity: 0 }]}
-        pointerEvents={isCategoryPickerOpen ? 'none' : 'auto'}
-      >
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-          <View style={m.sheetContainer}>
-            <Pressable style={m.sheetCard} onPress={(e) => e.stopPropagation()}>
-              <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-                <View style={m.header}>
-                  <TouchableOpacity onPress={() => { setDeleteExpenseConfirm(false); onClose(); }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                    <Text style={m.cancelText}>Cancelar</Text>
-                  </TouchableOpacity>
-                  <Text style={m.headerTitle}>Editar gasto</Text>
-                  <TouchableOpacity onPress={handleSave} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                    <Text style={m.saveText}>Guardar</Text>
-                  </TouchableOpacity>
-                </View>
+    <View style={m.fakeModalOverlay} pointerEvents="box-none">
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <View style={StyleSheet.absoluteFill} />
+      </TouchableWithoutFeedback>
 
-                <Text style={m.label}>Concepto</Text>
-                <TextInput style={m.input} value={editConcept} onChangeText={setEditConcept} placeholder="Ej: Compra del super" placeholderTextColor="#A0908C" />
+      <View style={m.sheetContainer} pointerEvents="box-none">
+        <Pressable
+          style={[
+            m.sheetCard,
+            isKeyboardVisible
+              ? { paddingBottom: 20, marginBottom: Math.max(20, extraBottomSpace) }
+              : { paddingBottom: Math.max(20, insets.bottom + 12) },
+          ]}
+          onPress={(e) => e.stopPropagation()}
+        >
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            <View style={m.header}>
+              <TouchableOpacity onPress={() => { setDeleteExpenseConfirm(false); onClose(); }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <Text style={m.cancelText}>Cancelar</Text>
+              </TouchableOpacity>
+              <Text style={m.headerTitle}>Editar gasto</Text>
+              <TouchableOpacity onPress={handleSave} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <Text style={m.saveText}>Guardar</Text>
+              </TouchableOpacity>
+            </View>
 
-                <Text style={m.label}>Cantidad (€)</Text>
-                <TextInput style={m.input} value={editAmount} onChangeText={setEditAmount} keyboardType="decimal-pad" placeholder="0" placeholderTextColor="#A0908C" />
+            {/* DEBUG TEMPORAL — quitar después de calibrar */}
+            <Text style={{ backgroundColor: 'yellow', color: 'red', fontWeight: 'bold', padding: 4, marginBottom: 8 }}>
+              DEBUG insets.bottom={insets.bottom} kbFallback={kbHeightFallback} visible={String(isKeyboardVisible)}
+            </Text>
 
-                {tx?.type === 'gasto' && (
-                  <CategoryPicker
-                    selected={editCategory}
-                    onSelect={setEditCategory}
-                    excludeIngresos={true}
-                    onToggleModal={(isOpen) => setIsCategoryPickerOpen(isOpen)}
-                  />
-                )}
+            <Text style={m.label}>Concepto</Text>
+            <TextInput style={m.input} value={editConcept} onChangeText={setEditConcept} placeholder="Ej: Compra del super" placeholderTextColor="#A0908C" />
 
-                <TouchableOpacity style={m.deleteBtnSheet} onPress={confirmDelete}>
-                  <Ionicons name="trash-outline" size={16} color="#BA1A1A" />
-                  <Text style={m.deleteTextSheet}>Eliminar gasto</Text>
-                </TouchableOpacity>
-              </ScrollView>
+            <Text style={m.label}>Cantidad (€)</Text>
+            <TextInput style={m.input} value={editAmount} onChangeText={setEditAmount} keyboardType="decimal-pad" placeholder="0" placeholderTextColor="#A0908C" />
 
-              <DeleteConfirmModal
-                visible={deleteExpenseConfirm}
-                title="Eliminar gasto"
-                message={`¿Seguro que quieres eliminar "${tx?.concept || 'este gasto'}"?`}
-                onClose={() => setDeleteExpenseConfirm(false)}
-                onConfirm={() => {
-                  setDeleteExpenseConfirm(false);
-                  onDelete?.(tx);
-                }}
+            {tx?.type === 'gasto' && (
+              <CategoryPicker
+                selected={editCategory}
+                onSelect={setEditCategory}
+                excludeIngresos={true}
               />
-            </Pressable>
-          </View>
-        </TouchableWithoutFeedback>
-      </KeyboardAvoidingView>
-    </Modal>
+            )}
+
+            <TouchableOpacity style={m.deleteBtnSheet} onPress={confirmDelete}>
+              <Ionicons name="trash-outline" size={16} color="#BA1A1A" />
+              <Text style={m.deleteTextSheet}>Eliminar gasto</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </Pressable>
+      </View>
+
+      <DeleteConfirmModal
+        visible={deleteExpenseConfirm}
+        title="Eliminar gasto"
+        message={`¿Seguro que quieres eliminar "${tx?.concept || 'este gasto'}"?`}
+        onClose={() => setDeleteExpenseConfirm(false)}
+        onConfirm={() => {
+          setDeleteExpenseConfirm(false);
+          onDelete?.(tx);
+        }}
+      />
+    </View>
   );
 }
 
 // ── Reajustar presupuesto excedido ──────────────────────
 export function ReassignBudgetModal({ visible, reassignFrom, candidates, findCat, onClose, onConfirm }) {
+  const insets = useSafeAreaInsets();
   const [reassignSource, setReassignSource] = useState(null);
   const [reassignAmount, setReassignAmount] = useState('');
 
@@ -609,7 +642,7 @@ export function ReassignBudgetModal({ visible, reassignFrom, candidates, findCat
       >
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
           <View style={m.sheetContainer}>
-            <Pressable style={m.sheetCard} onPress={(e) => e.stopPropagation()}>
+            <Pressable style={[m.sheetCard, { paddingBottom: Math.max(20, insets.bottom + 12) }]} onPress={(e) => e.stopPropagation()}>
               <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 <View style={m.header}>
                   <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
@@ -724,6 +757,17 @@ const m = StyleSheet.create({
   sheetOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
   sheetContainer: { flex: 1, justifyContent: 'flex-end' },
   sheetCard: { backgroundColor: '#FAF5F0', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '85%' },
+  // Overlay que sustituye a <Modal> en formularios con teclado: al ser una
+  // vista normal (no una ventana Dialog aparte de Android), KeyboardAvoidingView
+  // sí funciona de forma fiable dentro de ella.
+  fakeModalOverlay: {
+    position: 'absolute',
+    top: 0, left: 0, right: 0, bottom: 0,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    justifyContent: 'flex-end',
+    zIndex: 999,
+    elevation: 999,
+  },
   
   // Elementos internos
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, FlatList, StyleSheet, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, FlatList, StyleSheet, TouchableOpacity, Alert, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -9,15 +9,8 @@ import { useBooksContext } from '../context/BooksContext';
 import { useFinanceContext } from '../context/FinanceContext';
 import { useSettings } from '../context/SettingsContext';
 import { getText } from '../utils/i18n';
+import { getDailyPhrase } from '../utils/dailyphrase';
 import { todayKey, calcDayPercent, calcStreak, getWeekDays } from '../components/habits/habitsUtils';
-
-const PHRASES = [
-  'Respira profundo y sigue adelante.',
-  'Un pequeño paso hoy es progreso.',
-  'La constancia vence lo que parece imposible.',
-  'La paz viene del interior. No la busques fuera.',
-  'Cada día es una nueva oportunidad.',
-];
 
 function getGreeting() {
   const h = new Date().getHours();
@@ -168,7 +161,8 @@ export default function HomeScreen() {
   const [selectedDate, setSelectedDate] = useState(today);
   const [showAllHabits, setShowAllHabits] = useState(false);
 
-  const phrase = useMemo(() => PHRASES[Math.floor(Math.random() * PHRASES.length)], []);
+  // Frase del día: misma frase durante todo el día, cambia sola cada día (sin red, sin backend).
+  const phrase = useMemo(() => getDailyPhrase(), []);
   const readingNow = books.find(b => b.status === 'leyendo');
   const readingPct = readingNow?.totalPages
     ? Math.min(100, Math.round((readingNow.pagesRead / readingNow.totalPages) * 100))
@@ -217,15 +211,19 @@ export default function HomeScreen() {
         data={visibleHabits}
         keyExtractor={item => item.id}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 86 }}
+        contentContainerStyle={{ paddingBottom: 40 }}
         ListHeaderComponent={
           <View>
             <View style={s.topBar}>
               <View style={s.topBarLeft}>
                 <View style={s.avatar}>
-                  <Ionicons name="leaf-outline" size={20} color={colors.primary} />
+                  <Image
+                    source={require('../../assets/luzara-logo.png')}
+                    style={s.avatarLogo}
+                    resizeMode="contain"
+                  />
                 </View>
-                <Text style={s.brand}>Sentir</Text>
+                <Text style={s.brand}>Luzara</Text>
               </View>
               <TouchableOpacity style={s.settingsBtn} onPress={() => navigation.navigate('Settings')}>
                 <Ionicons name="settings-outline" size={20} color={colors.textMuted} />
@@ -234,7 +232,6 @@ export default function HomeScreen() {
 
             <View style={s.greetingBlock}>
               <Text style={s.greeting}>{getGreeting()}, {settings.userName || 'Amiga'}</Text>
-              <Text style={s.phrase}>"{phrase}"</Text>
             </View>
 
             <View style={s.progressCard}>
@@ -363,10 +360,6 @@ export default function HomeScreen() {
             : null
         }
       />
-
-      <TouchableOpacity style={s.fab} onPress={() => navigation.navigate('AddHabit')}>
-        <Ionicons name="add" size={28} color={colors.onPrimary ?? '#fff'} />
-      </TouchableOpacity>
     </SafeAreaView>
   );
 }
@@ -376,15 +369,15 @@ const s = StyleSheet.create({
   loading:            { color: colors.textMuted, textAlign: 'center', marginTop: 40 },
   empty:              { color: colors.textMuted, textAlign: 'center', marginTop: 20, paddingHorizontal: 20 },
 
-  topBar:             { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingTop: 4, paddingBottom: 8 },
+  topBar:             { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12 },
   topBarLeft:         { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  avatar:             { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primaryFixed, alignItems: 'center', justifyContent: 'center' },
-  brand:              { color: colors.primary, fontSize: 20, fontWeight: '600' },
+  avatar:             { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primaryFixed, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  avatarLogo:         { width: 38, height: 38 },
+  brand:              { color: colors.primary, fontSize: 22, fontWeight: '700', letterSpacing: -0.3 },
   settingsBtn:        { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.surfaceContainer, alignItems: 'center', justifyContent: 'center' },
 
   greetingBlock:      { paddingHorizontal: 18, marginBottom: 8 },
-  greeting:           { color: colors.text, fontSize: 20, fontWeight: '700', letterSpacing: -0.3, marginBottom: 2 },
-  phrase:             { color: colors.primary, fontSize: 12, fontStyle: 'italic' },
+  greeting:           { color: colors.text, fontSize: 20, fontWeight: '700', letterSpacing: -0.3 },
 
   progressCard:       { marginHorizontal: 18, marginBottom: 8, backgroundColor: colors.primaryFixed, borderRadius: 16, padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   progressLeft:       { flex: 1 },
@@ -461,8 +454,6 @@ const s = StyleSheet.create({
   counterBtn:         { backgroundColor: colors.surfaceContainer, width: 32, height: 32, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
   moodWrapper:        { flexDirection: 'row', gap: 6 },
 
-  quoteCard:          { marginHorizontal: 18, marginTop: 6, marginBottom: 12, backgroundColor: colors.surfaceContainerLow, borderRadius: 16, padding: 14 },
+  quoteCard:          { marginHorizontal: 18, marginTop: 6, marginBottom: 4, backgroundColor: colors.surfaceContainerLow, borderRadius: 16, padding: 14 },
   quoteText:          { color: colors.textMuted, fontSize: 12, fontStyle: 'italic', lineHeight: 18, textAlign: 'center' },
-
-  fab:                { position: 'absolute', right: 16, bottom: 18, width: 54, height: 54, borderRadius: 27, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', elevation: 6, zIndex: 10, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
 });
